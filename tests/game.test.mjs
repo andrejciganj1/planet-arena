@@ -187,7 +187,23 @@ test("when the last player is gone and the reconnect window is over, the game re
   assert.equal(w.tick, 0);
   assert.equal(w.t, 0);
   assert.deepEqual(g.world.pickups, createWorld(tuning, { solo: false }).pickups); // none taken: all ready
-  assert.deepEqual(g.world.scores, { p1: { kills: 0, deaths: 0 } });
+  // A fresh start for everyone, the bots too.
+  for (const s of Object.values(g.world.scores)) assert.deepEqual(s, { kills: 0, deaths: 0 });
+  assert.equal(Object.keys(g.world.players).length, tuning.BOT.fill);
+});
+
+test("the server keeps stepping with bots while the only person is away", () => {
+  const g = mk();
+  const a = hi(g, "a", "A", undefined, "n1");
+  const bots = () => Object.values(g.world.players).filter((p) => p.bot).length;
+  assert.equal(bots(), tuning.BOT.fill - 1);
+  g.drop("a"); // away: in the reconnect window, not gone
+  assert.equal(bots(), tuning.BOT.fill);
+  assert.doesNotThrow(() => steps(g, 120));
+  assert.ok(g.world, "the world waits for them");
+  const back = hi(g, "a2", "A", a.token, "n2");
+  assert.equal(back.id, "p1");
+  assert.equal(bots(), tuning.BOT.fill - 1);
 });
 
 test("snapshots every 2 ticks carry ack, slack and the events since the last one", () => {

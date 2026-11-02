@@ -44,7 +44,7 @@ export function predictLaunch(world, pad, t) {
   sim.prevPoses = sim.poses;
   const body = world.system.byId[pad.body];
   const at = padPos(sim, pad, sim.poses);
-  const e = createEntity("cue", "dummy", at, surfaceInfo(body, sim.poses[pad.body], at).normal);
+  const e = createEntity("cue", "cue", at, surfaceInfo(body, sim.poses[pad.body], at).normal);
   standOn(e, pad.body);
   launch(sim, e, pad);
   const sun = world.system.sun;

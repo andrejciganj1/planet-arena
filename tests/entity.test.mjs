@@ -129,11 +129,11 @@ test("standing on the moon's far side is stable", () => {
   assert.ok(dist(sub(m.pos, world.poses.moon.pos), rel) < 0.1);
 });
 
-test("a planet sweeping into a floating dummy leaves it on the surface, not inside", () => {
+test("a planet sweeping into a floating player leaves it on the surface, not inside", () => {
   const world = makeWorld(0);
   const mid = world.system.byId.mid;
   const ahead = norm(world.poses.mid.vel);
-  const d = createEntity("d", "dummy", add(world.poses.mid.pos, scale(ahead, mid.radius + 0.3)), ahead);
+  const d = createEntity("d", "player", add(world.poses.mid.pos, scale(ahead, mid.radius + 0.3)), ahead);
   world.entities.d = d;
   d.vel = [0, 0, 0];
   let grounded = false;

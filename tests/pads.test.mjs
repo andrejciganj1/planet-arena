@@ -67,8 +67,6 @@ test("launching while the cue is on lands on the predicted body", () => {
     const mid = (end - Math.floor(best / 2)) * STEP;
     const w = createWorld(tuning);
     skipTo(w, mid);
-    w.entities.dummy.alive = false; // out of the way
-    w.entities.dummy.respawnAt = Infinity;
     const p = w.entities.player;
     const at = padPos(w, pad, w.poses), up = surfaceInfo(w.system.byId[pad.body], w.poses[pad.body], at).normal;
     Object.assign(p, createEntity("player", "player", at, up));
@@ -100,8 +98,6 @@ test("a jump from any moon without pads, anywhere on it, at any time, ends on th
       const w = createWorld(tuning);
       skipTo(w, (k * moon.orbit.period) / 6);
       w.pads = [];
-      w.entities.dummy.alive = false;
-      w.entities.dummy.respawnAt = Infinity;
       const p = w.entities.player;
       Object.assign(p, createEntity("player", "player", add(w.poses[moon.id].pos, scale(u, moon.radius)), u));
       standOn(p, moon.id);
@@ -161,8 +157,6 @@ test("a runner who steps onto the pad off-centre while the cue is on lands on th
         // The launch alone: a flare in flight could burn the runner, which the cue doesn't foresee.
         w.tuning = { ...w.tuning, FLARE: { ...w.tuning.FLARE, first: Infinity } };
         skipTo(w, t);
-        w.entities.dummy.alive = false;
-        w.entities.dummy.respawnAt = Infinity;
         const body = w.system.byId[pad.body], c = w.poses[pad.body].pos;
         const centre = padPos(w, pad, w.poses), up = surfaceInfo(body, w.poses[pad.body], centre).normal;
         const k = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]][side];

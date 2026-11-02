@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as tuning from "../src/tuning.js";
-import { createWorld, stepWorld } from "../src/sim/world.js";
+import { createWorld as newWorld, stepWorld, spawnPoint } from "../src/sim/world.js";
 import { fire, explode } from "../src/sim/weapons.js";
 import { createEntity, standOn, hitCentre, hitSpheres, viewDir, NO_INPUT } from "../src/sim/entity.js";
 import { surfaceInfo } from "../src/sim/collide.js";
@@ -10,9 +10,15 @@ import { stepProjectiles } from "../src/sim/weapons.js";
 
 const { TICK, ROCKET, PISTOL, PLAYER } = tuning;
 
+// The solo world with a second player, "target", standing on the tiny planet to shoot at.
+function createWorld(t) {
+  const w = newWorld(t), { pos, up } = spawnPoint(w, "tiny", "target");
+  standOn((w.entities.target = createEntity("target", "player", pos, up)), "tiny");
+  return w;
+}
 // A world without pads, so a blast or a landing can't hit one by chance (pads have their own tests).
 const padless = () => ({ ...createWorld(tuning), pads: [] });
-// The dummy and the player moved to stand on chosen bodies at direction u.
+// The target and the player moved to stand on chosen bodies at direction u.
 function put(w, id, bodyId, u) {
   const b = w.system.byId[bodyId], e = w.entities[id];
   Object.assign(e, createEntity(e.id, e.kind, add(w.poses[bodyId].pos, scale(u, b.radius)), u));
@@ -38,7 +44,7 @@ const park = (w, id) => put(w, id, "heavy", [0, -1, 0]);
 
 test("a pistol bullet fired level on the mid planet falls with gravity", () => {
   const w = createWorld(tuning);
-  park(w, "dummy");
+  park(w, "target");
   const p = put(w, "player", "mid", [0, 1, 0]);
   assert.equal(fire(w, p), true);
   const b = w.projectiles[0];
@@ -52,7 +58,7 @@ test("a pistol bullet fired level on the mid planet falls with gravity", () => {
 
 test("a rocket curves towards the planet it was fired across", () => {
   const w = createWorld(tuning);
-  park(w, "dummy");
+  park(w, "target");
   const p = put(w, "player", "mid", [0, 1, 0]);
   arm(p, "rocket");
   fire(w, p);
@@ -66,7 +72,7 @@ test("a rocket curves towards the planet it was fired across", () => {
 
 test("a rocket that hits the ground explodes there", () => {
   const w = createWorld(tuning);
-  park(w, "dummy");
+  park(w, "target");
   const p = put(w, "player", "mid", norm([1, 1, 0]));
   arm(p, "rocket");
   p.pitch = -Math.PI / 2;
@@ -80,11 +86,11 @@ test("a rocket that hits the ground explodes there", () => {
 test("splash damage falls off with distance and stops at the radius", () => {
   for (const d of [0.5, 2, 3.5, ROCKET.splash + 0.1]) {
     const w = createWorld(tuning);
-    const e = w.entities.dummy;
+    const e = w.entities.target;
     const at = sub(hitSpheres(e.pos, e.up)[0][0], scale(e.up, d)); // d below the body centre, the nearer sphere
     explode(w, at, "player");
     const want = d < ROCKET.splash ? ROCKET.damage * (1 - d / ROCKET.splash) : 0;
-    assert.ok(Math.abs(tuning.DUMMY.health - e.health - want) < 1e-9, `d=${d}`);
+    assert.ok(Math.abs(PLAYER.health - e.health - want) < 1e-9, `d=${d}`);
     assert.equal(w.events.some((x) => x.type === "hit"), want > 0);
     if (want > 0) assert.equal(e.lastHitBy, "player");
   }
@@ -92,8 +98,8 @@ test("splash damage falls off with distance and stops at the radius", () => {
 
 test("a rocket jump on the heavy planet lifts the player and lands them back", () => {
   const w = padless();
-  park(w, "dummy");
-  w.entities.dummy.pos = add(w.entities.dummy.pos, [0, 0, 0]);
+  park(w, "target");
+  w.entities.target.pos = add(w.entities.target.pos, [0, 0, 0]);
   const p = put(w, "player", "heavy", norm([0, 1, 1]));
   arm(p, "rocket");
   p.pitch = -Math.PI / 2;
@@ -112,25 +118,25 @@ test("a rocket jump on the heavy planet lifts the player and lands them back", (
 // The strongest blast a real rocket delivers: bursting on the ground at the feet.
 const blastUnder = (w, e, owner) => explode(w, e.pos, owner);
 
-test("a rocket under the dummy on the tiny planet sends it into the sun", () => {
+test("a rocket under the target on the tiny planet sends it into the sun", () => {
   for (const t of [0, 45, 90]) {
     const w = padless();
-    // The blast alone: a flare in the fall could burn the dummy first, a hazard of its own (flares.test.mjs).
+    // The blast alone: a flare in the fall could burn the target first, a hazard of its own (flares.test.mjs).
     w.tuning = { ...w.tuning, FLARE: { ...w.tuning.FLARE, first: Infinity } };
     run(w, t);
     put(w, "player", "mid", [0, 1, 0]);
-    const d = put(w, "dummy", "tiny", sunward(w, "tiny"));
+    const d = put(w, "target", "tiny", sunward(w, "tiny"));
     blastUnder(w, d, "player");
     const died = run(w, 20, {}, () => w.events.some((e) => e.type === "death"));
     assert.ok(died, `t=${t}`);
     const { type, id, cause } = w.events.find((e) => e.type === "death");
-    assert.deepEqual({ type, id, cause }, { type: "death", id: "dummy", cause: "sun" });
+    assert.deepEqual({ type, id, cause }, { type: "death", id: "target", cause: "sun" });
   }
 });
 
-test("the same blast on the heavy planet doesn't throw the dummy off", () => {
+test("the same blast on the heavy planet doesn't throw the target off", () => {
   const w = padless();
-  const d = put(w, "dummy", "heavy", sunward(w, "heavy"));
+  const d = put(w, "target", "heavy", sunward(w, "heavy"));
   blastUnder(w, d, "player");
   assert.equal(d.groundId, null);
   const back = run(w, 5, {}, () => d.groundId === "heavy");
@@ -141,9 +147,9 @@ test("thrown off the tiny planet, a full booster can bring you back", () => {
   for (const t of [0, 45, 90]) {
     const w = padless();
     run(w, t);
-    park(w, "dummy");
+    park(w, "target");
     const p = put(w, "player", "tiny", sunward(w, "tiny"));
-    blastUnder(w, p, "dummy");
+    blastUnder(w, p, "target");
     // Aim at the planet's centre and boost ahead.
     const aim = () => {
       const to = norm(sub(w.poses.tiny.pos, hitCentre(p)));
@@ -219,10 +225,10 @@ test("respawning gives the pistol only", () => {
   assert.equal(p.weapon, "pistol");
 });
 
-// Shooter (player) and target (dummy) held still in open space, far above the planets' plane, the shooter
+// Shooter (player) and target held still in open space, far above the planets' plane, the shooter
 // looking straight at the target from `range` m. Returns the world and a step that keeps them in place.
 function range(rangeM, weapon, opts = {}) {
-  const w = padless(), p = w.entities.player, d = w.entities.dummy;
+  const w = padless(), p = w.entities.player, d = w.entities.target;
   const eye = [0, 150, 0], dir = [1, 0, 0], up = [0, 1, 0];
   const place = () => {
     Object.assign(p, { pos: sub(eye, scale(up, PLAYER.eye)), vel: [0, 0, 0], up, forward: dir, pitch: 0, groundId: null, airTime: 0 });
@@ -238,7 +244,7 @@ const damageTo = (w, id) => w.events.filter((e) => e.type === "hit" && e.id === 
 test("the railgun hits instantly along a straight line", () => {
   const { w, p } = range(60, "railgun");
   stepWorld(w, { player: { ...NO_INPUT, fire: true } }, TICK);
-  assert.equal(damageTo(w, "dummy"), tuning.WEAPONS.railgun.damage);
+  assert.equal(damageTo(w, "target"), tuning.WEAPONS.railgun.damage);
   // The shooter drifts and turns a hair during the tick, so the eye and view are taken after it.
   const eye = add(p.pos, scale(p.up, PLAYER.eye)), dir = viewDir(p);
   const beam = w.events.find((e) => e.type === "beam");
@@ -263,7 +269,7 @@ test("shotgun pellets push the target, not the shooter, and vanish beyond 35 m",
   stepWorld(shot.w, { player: { ...NO_INPUT, fire: true } }, TICK);
   stepWorld(twin.w, {}, TICK);
   for (let i = 0; i < 10; i++) [shot, twin].forEach((x) => stepWorld(x.w, {}, TICK));
-  assert.ok(damageTo(shot.w, "dummy") > 0);
+  assert.ok(damageTo(shot.w, "target") > 0);
   assert.ok(dot(sub(shot.d.vel, twin.d.vel), shot.dir) > 1, "target pushed along the shot");
   assert.ok(dist(shot.p.vel, twin.p.vel) < 1e-9, "shooter not pushed");
   const far = range(40, "shotgun");
@@ -272,7 +278,7 @@ test("shotgun pellets push the target, not the shooter, and vanish beyond 35 m",
     stepWorld(far.w, i === 0 ? { player: { ...NO_INPUT, fire: true } } : {}, TICK);
     far.place();
   }
-  assert.equal(damageTo(far.w, "dummy"), 0);
+  assert.equal(damageTo(far.w, "target"), 0);
 });
 
 test("a 600 m/s sniper bullet still hits a small target and doesn't pass through a planet's edge", () => {
@@ -281,7 +287,7 @@ test("a 600 m/s sniper bullet still hits a small target and doesn't pass through
     stepWorld(w, i === 0 ? { player: { ...NO_INPUT, fire: true } } : {}, TICK);
     place();
   }
-  assert.equal(damageTo(w, "dummy"), tuning.WEAPONS.sniper.damage);
+  assert.equal(damageTo(w, "target"), tuning.WEAPONS.sniper.damage);
   // A bullet along a chord 0.3 m inside the tiny planet's surface.
   const w2 = padless(), tiny = w2.system.byId.tiny, c = w2.poses.tiny.pos;
   const side = anyPerpendicular([0, 1, 0]), h = tiny.radius - 0.3;
@@ -331,7 +337,7 @@ test("no weapon is simply better: shotgun, minigun and a long gun each win at so
       stepWorld(w, { player: { ...NO_INPUT, fire: true } }, TICK);
       place();
     }
-    return damageTo(w, "dummy") / 10;
+    return damageTo(w, "target") / 10;
   };
   const best = (m) => {
     const table = Object.fromEntries(["pistol", "shotgun", "minigun", "sniper", "railgun"].map((k) => [k, dps(k, m)]));
@@ -343,7 +349,7 @@ test("no weapon is simply better: shotgun, minigun and a long gun each win at so
   assert.ok(at80 === "railgun" || at80 === "sniper", JSON.stringify(t80));
 });
 
-// A standing dummy 20 m ahead of the shooter, its feet `h` below the shooter's level line (so the line
+// A standing target 20 m ahead of the shooter, its feet `h` below the shooter's level line (so the line
 // meets it `h` m above its feet). Gravity is too weak over 20 m to bend the bullet visibly.
 function level(weapon, h) {
   const { w, p, d, eye, dir, up } = (() => { const r = range(20, weapon); return { ...r, up: [0, 1, 0] }; })();
@@ -356,7 +362,7 @@ test("a shot at the head hits: 1.6 m up, where today's sphere misses", () => {
     const { w, p } = level(weapon, 1.6);
     assert.ok(fire(w, p), weapon);
     if (weapon === "pistol") for (let i = 0; i < 20; i++) stepProjectiles(w, TICK);
-    assert.ok(w.events.some((e) => e.type === "hit" && e.id === "dummy"), `${weapon} hit the head`);
+    assert.ok(w.events.some((e) => e.type === "hit" && e.id === "target"), `${weapon} hit the head`);
   }
 });
 
@@ -367,11 +373,11 @@ test("a shot just over the helmet misses", () => {
 });
 
 test("a blast is measured to the nearer sphere", () => {
-  const w = padless(), e = w.entities.dummy;
+  const w = padless(), e = w.entities.target;
   const [head] = hitSpheres(e.pos, e.up)[1];
   const at = add(head, scale(e.up, 1.0));
   assert.ok(dist(at, hitSpheres(e.pos, e.up)[0][0]) > 1.8, "1.85 m from the body centre");
   explode(w, at, "player");
-  const dmg = tuning.DUMMY.health - e.health;
+  const dmg = PLAYER.health - e.health;
   assert.ok(Math.abs(dmg - ROCKET.damage * (1 - 1.0 / ROCKET.splash)) < 1e-9, `${dmg}`);
 });

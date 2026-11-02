@@ -88,9 +88,10 @@ test("a browser and the room, joined in memory, agree and see each other", () =>
   const ids = browsers.map((b) => b.g.id).sort();
   assert.equal(new Set(ids).size, 2);
   for (const b of browsers) {
-    assert.deepEqual(Object.keys(b.g.world.players).sort(), ids);
+    const people = Object.keys(b.g.world.players).filter((id) => !b.g.world.players[id].bot);
+    assert.deepEqual(people.sort(), ids);
+    assert.equal(Object.keys(b.g.world.players).length, tuning.BOT.fill, "bots make up the rest");
     for (const id of ids) assert.ok(b.g.world.entities[id]?.alive, `${b.g.id} sees ${id}`);
-    assert.equal(b.g.world.entities.dummy, undefined, "two players: no dummy");
     assert.equal(b.g.world.selfId, b.g.id);
   }
 });

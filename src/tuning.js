@@ -108,8 +108,6 @@ export const ROCKET = WEAPONS.rocket;
 
 export const SHOT = { ownerGrace: 0.1 }; // s a projectile can't hit its own shooter
 
-export const DUMMY = { health: 100, respawn: 3, body: "tiny" };
-
 export const PLAYER_BODY = "mid"; // where the player starts and respawns
 
 // Online players spawn on these only (the small outer planets and the hot one are for the long trips).
@@ -124,6 +122,10 @@ export const KILL = { standing: 1 };
 // within full m of the sun's centre, falling linearly to nothing at reach m: Hot and Tiny full, Mid less.
 // hover: m above a body within which its night side still shelters you (a hop, a push, a low boost).
 export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade: 3, rate: 25, full: 80, reach: 150, hover: 4 };
+
+// Bots (sim/bot/): fill, how many players bots make a match up to (people take their places); names, theirs,
+// invented, given in order to whoever needs one.
+export const BOT = { fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"] };
 
 // One per player slot; index 0 is the solo player's.
 export const COLOURS = [0xffd23f, 0xe8505b, 0x4fb0e8, 0x6fd36b, 0xb06fe8, 0xff8a3d, 0x3fd9c4, 0xf08bc8];
@@ -180,8 +182,8 @@ export const FEEDBACK = { vignetteFade: 0.4, vignetteMax: 0.7, full: 50, arcFade
 // only), its colours (darkest or main first; see the kind's paint function for each one's role), glow (lava,
 // the island's lights), rim (the haze round its lit edge from afar) and feature (the island, the great
 // storm). Quick to change after a look: colours here, shapes in planets.js.
-// alien (look/aliens.js, the model from tools/blender/alien.py): suit, the suit colour for everyone; dummy, the
-// dummy's skin and trim; trim, how bright the suit's trim glows in the player's colour (what shows a figure on
+// alien (look/aliens.js, the model from tools/blender/alien.py): suit, the suit colour for everyone; plain, the
+// stand-in figure's colour until the model loads; trim, how bright the suit's trim glows in the player's colour (what shows a figure on
 // a night side); rim, the bubble's glow at its edge in the same colour; sun, the sunlight on figures as a share
 // of the scene's sun light (figures use the same light as pickups, too strong for a white suit); hold, the
 // gun's size in the hand against the model's own. pose (look/alienpose.js), radians unless noted: steps,
@@ -243,7 +245,7 @@ export const LOOK = {
     spin: { speed: 30, for: 0.3 },
   },
   alien: {
-    suit: 0xe8ebf0, dummy: 0x8a8e94, trim: 0.9, rim: 0.8, sun: 0.45, hold: 1.6,
+    suit: 0xe8ebf0, plain: 0x8a8e94, trim: 0.9, rim: 0.8, sun: 0.45, hold: 1.6,
     pose: {
       steps: 2.6, swing: 0.6, armSwing: 0.35, head: 0.5, aim: [-1.3, 0.7], support: -0.35, reach: 0.4,
       lean: { walk: 0.08, jump: -0.08, fall: 0.1, boost: 0.11 },

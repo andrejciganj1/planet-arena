@@ -1,9 +1,9 @@
-// Players and the dummy: moving on round, moving bodies whose "down" differs everywhere.
+// Players: moving on round, moving bodies whose "down" differs everywhere.
 //
 // While grounded, `vel` is relative to the ground body and the entity is carried by the body's
 // displacement, so standing still on an orbiting planet is exact. In the air `vel` is a world velocity.
 // Anything that leaves the ground (jump, pad, blast, running off an edge) adds the body's velocity.
-import { PLAYER, BOOST, DUMMY } from "../tuning.js";
+import { PLAYER, BOOST } from "../tuning.js";
 import { add, sub, scale, dot, dist, cross, len, norm, projectOnPlane, rotateAxis, rotateFromTo, clampLen, anyPerpendicular } from "./vec.js";
 import { bodyPull, shapedGravity } from "./gravity.js";
 import { surfaceInfo, sphereContacts, segmentHitsSphere } from "./collide.js";
@@ -16,7 +16,7 @@ export function createEntity(id, kind, pos, up) {
   const u = norm(up);
   return {
     id, kind, pos: [...pos], vel: [0, 0, 0], up: u, forward: anyPerpendicular(u), pitch: 0,
-    groundId: null, fuel: BOOST.fuel, health: kind === "dummy" ? DUMMY.health : PLAYER.health,
+    groundId: null, fuel: BOOST.fuel, health: PLAYER.health,
     alive: true, respawnAt: 0, weapon: "pistol", cooldown: 0, lastHitBy: null, lastHitAt: -Infinity,
     // Everyone starts, and respawns, with the pistol only. ammo[w] is rounds left; the pistol never runs out.
     weapons: ["pistol"], ammo: {}, shots: 0,

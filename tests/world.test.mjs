@@ -9,24 +9,30 @@ import { add, sub, scale, norm, dist } from "../src/sim/vec.js";
 import { radiusAt, normalAt } from "../src/sim/shape.js";
 import { skipTo } from "./helpers.mjs";
 
-const { TICK, MAX_TICKS, VOID_RADIUS, DUMMY, PLAYER, COMET } = tuning;
+const { TICK, MAX_TICKS, VOID_RADIUS, PLAYER, COMET } = tuning;
 const deaths = (w) => w.events.filter((e) => e.type === "death");
+// A second player, standing on `body` clear of the first.
+function other(w, body = "tiny") {
+  const { pos, up } = spawnPoint(w, body, "other");
+  const e = (w.entities.other = createEntity("other", "player", pos, up));
+  standOn(e, body);
+  return e;
+}
 
-test("a new world has the player on its body and the dummy on the tiny planet", () => {
+test("a new world has the player on its body", () => {
   const w = createWorld(tuning);
   const on = (e, id) => Math.abs(surfaceInfo(w.system.byId[id], w.poses[id], e.pos).dist) < 1e-6 && e.groundId === id;
   assert.ok(on(w.entities.player, tuning.PLAYER_BODY));
-  assert.ok(on(w.entities.dummy, DUMMY.body));
 });
 
 test("an entity placed in the sun dies with cause sun", () => {
   const w = createWorld(tuning);
-  const d = w.entities.dummy;
+  const d = other(w);
   d.groundId = null;
   d.pos = add(w.poses.sun.pos, [0, w.system.byId.sun.radius - 1, 0]);
   d.up = [0, 1, 0];
   stepWorld(w, {}, TICK);
-  assert.deepEqual(deaths(w).map(({ type, id, cause }) => ({ type, id, cause })), [{ type: "death", id: "dummy", cause: "sun" }]);
+  assert.deepEqual(deaths(w).map(({ type, id, cause }) => ({ type, id, cause })), [{ type: "death", id: "other", cause: "sun" }]);
   assert.equal(d.alive, false);
 });
 
@@ -39,26 +45,26 @@ test("an entity beyond the void radius dies with cause void", () => {
   assert.deepEqual(deaths(w).map(({ type, id, cause }) => ({ type, id, cause })), [{ type: "death", id: "player", cause: "void" }]);
 });
 
-test("the dummy respawns on the tiny planet 3 s after dying", () => {
+test("the solo player respawns on its body 3 s after dying, at full health", () => {
   const w = createWorld(tuning);
-  const d = w.entities.dummy;
+  const d = w.entities.player, body = tuning.PLAYER_BODY;
   d.health = 0;
   stepWorld(w, {}, TICK);
-  assert.deepEqual(deaths(w).map(({ type, id, cause }) => ({ type, id, cause })), [{ type: "death", id: "dummy", cause: "damage" }]);
+  assert.deepEqual(deaths(w).map(({ type, id, cause }) => ({ type, id, cause })), [{ type: "death", id: "player", cause: "damage" }]);
   const diedAt = w.t;
-  while (w.t < diedAt + DUMMY.respawn - 2 * TICK) stepWorld(w, {}, TICK);
+  while (w.t < diedAt + PLAYER.respawn - 2 * TICK) stepWorld(w, {}, TICK);
   assert.equal(d.alive, false);
   for (let i = 0; i < 3; i++) stepWorld(w, {}, TICK);
   assert.equal(d.alive, true);
-  assert.ok(w.events.some((e) => e.type === "respawn" && e.id === "dummy"));
-  assert.equal(d.groundId, DUMMY.body);
-  assert.ok(Math.abs(surfaceInfo(w.system.byId.tiny, w.poses.tiny, d.pos).dist) < 0.05);
-  assert.equal(d.health, DUMMY.health);
+  assert.ok(w.events.some((e) => e.type === "respawn" && e.id === "player"));
+  assert.equal(d.groundId, body);
+  assert.ok(Math.abs(surfaceInfo(w.system.byId[body], w.poses[body], d.pos).dist) < 0.05);
+  assert.equal(d.health, PLAYER.health);
 });
 
 test("the dead are not stepped", () => {
   const w = createWorld(tuning);
-  const d = w.entities.dummy;
+  const d = other(w);
   d.health = 0;
   stepWorld(w, {}, TICK);
   const at = [...d.pos];
@@ -70,7 +76,7 @@ test("respawn points are on the surface, clear of pads, not inside a body", () =
   for (const t of [0, 77, 250]) {
     const w = createWorld(tuning);
     skipTo(w, t);
-    w.entities.dummy.pos = spawnPoint(w, "tiny", "dummy").pos;
+    other(w);
     for (const b of tuning.BODIES.filter((b) => b.kind !== "sun")) {
       for (let k = 0; k < 6; k++) {
         const { pos, up } = spawnPoint(w, b.id, "player");
@@ -79,15 +85,15 @@ test("respawn points are on the surface, clear of pads, not inside a body", () =
         for (const pad of w.pads) assert.ok(dist(pos, padPos(w, pad, w.poses)) >= PLAYER.spawnFromPad, `${b.id} near ${pad.id}`);
         const c = sphereContacts(w.system, w.poses, add(pos, up.map((x) => x * PLAYER.radius)), PLAYER.radius);
         assert.ok(c.every((c) => c.depth < 1e-6), `${b.id} inside ${c.map((c) => c.id)}`);
-        if (b.id === tuning.PLAYER_BODY) assert.ok(dist(pos, w.entities.dummy.pos) >= PLAYER.spawnFromOther);
+        if (b.id === tuning.PLAYER_BODY) assert.ok(dist(pos, w.entities.other.pos) >= PLAYER.spawnFromOther);
       }
     }
   }
-  // Next to the player: the dummy is on the tiny planet, so move the player there.
+  // Someone else on the player's own body.
   const w = createWorld(tuning);
-  w.entities.dummy.pos = spawnPoint(w, "mid", "dummy").pos;
+  const o = other(w, "mid");
   const { pos } = spawnPoint(w, "mid", "player");
-  assert.ok(dist(pos, w.entities.dummy.pos) >= PLAYER.spawnFromOther);
+  assert.ok(dist(pos, o.pos) >= PLAYER.spawnFromOther);
 });
 
 test("the same world gives the same point", () => {
@@ -118,7 +124,7 @@ test("advance applies look deltas and jumps once, not once per tick", () => {
 
 test("touching the sun's surface is enough to die", () => {
   const w = createWorld(tuning);
-  const d = w.entities.dummy;
+  const d = other(w);
   d.groundId = null;
   d.pos = add(w.poses.sun.pos, [0, w.system.byId.sun.radius - 0.05, 0]);
   d.up = [0, 1, 0];
@@ -134,21 +140,21 @@ test("each tick keeps the previous position and up for drawing between ticks; a 
   stepWorld(w, { player: { ...NO_INPUT, move: [0, 1] } }, TICK);
   assert.deepEqual(p.prev.pos, pos);
   assert.deepEqual(p.prev.up, up);
-  const d = w.entities.dummy;
+  const d = other(w);
   d.health = 0;
   stepWorld(w, {}, TICK);
   while (!d.alive) stepWorld(w, {}, TICK);
   assert.equal(d.prev, null);
 });
 
-test("the dummy never respawns next to the player, even on the tiny planet", () => {
+test("nobody respawns next to the player, even on the tiny planet", () => {
   for (let k = 0; k < 6; k++) {
     for (const u of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0.6, 0.8, 0]]) {
       const w = createWorld(tuning);
       w.spawns = k;
       const tiny = w.system.byId.tiny, p = w.entities.player;
       p.pos = add(w.poses.tiny.pos, u.map((x) => x * tiny.radius));
-      const { pos } = spawnPoint(w, "tiny", "dummy");
+      const { pos } = spawnPoint(w, "tiny", "other");
       assert.ok(dist(pos, p.pos) >= 8, `k=${k} u=${u}: ${dist(pos, p.pos).toFixed(2)} m`);
     }
   }
@@ -156,7 +162,7 @@ test("the dummy never respawns next to the player, even on the tiny planet", () 
 
 test("floating for 60 s inside the system is not a death", () => {
   const w = createWorld(tuning);
-  const d = w.entities.dummy;
+  const d = other(w);
   d.groundId = null;
   d.pos = [0, 300, 0]; // far above the plane, where the 60 s fall meets no body and stays inside the void radius
   d.vel = [0, 0, 0];
@@ -166,13 +172,11 @@ test("floating for 60 s inside the system is not a death", () => {
   assert.deepEqual(deaths(w), []);
 });
 
-// A pad-free world at t with the dummy out of the way and the player stood on body `id`, facing out along u.
+// A pad-free world at t with the player stood on body `id`, facing out along u.
 function riderOn(t, id, u) {
   const w = createWorld(tuning);
   skipTo(w, t);
   w.pads = [];
-  w.entities.dummy.alive = false;
-  w.entities.dummy.respawnAt = Infinity;
   const p = w.entities.player, b = w.system.byId[id];
   // On the surface where u points (a comet's is lumpy), up along its slope.
   Object.assign(p, createEntity("player", "player", add(w.poses[id].pos, scale(u, radiusAt(b, u))), normalAt(b, u)));
@@ -229,11 +233,7 @@ test("jumping off the slow comet at a close pass lands you on that outer planet"
 test("stepPlayer on a bare clock gives exactly what stepWorld gives", () => {
   const make = () => {
     const w = { ...createWorld(tuning), pads: [] };
-    // The dummy is parked on the far side of another planet, and no pickup is ready, so stepWorld's
-    // extra work can't touch the player.
-    const d = w.entities.dummy, u = [0, -1, 0];
-    Object.assign(d, createEntity("dummy", "dummy", add(w.poses.heavy.pos, scale(u, w.system.byId.heavy.radius)), u));
-    standOn(d, "heavy");
+    // No pickup is ready, so stepWorld's extra work can't touch the player.
     for (const pk of tuning.PICKUPS) w.pickups[pk.id] = { readyAt: Infinity };
     return w;
   };

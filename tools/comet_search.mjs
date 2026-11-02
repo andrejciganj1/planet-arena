@@ -184,8 +184,6 @@ function riderOn(tn, t, id, u) {
   const w = createWorld(tn);
   skipTo(w, t);
   w.pads = [];
-  w.entities.dummy.alive = false;
-  w.entities.dummy.respawnAt = Infinity;
   const p = w.entities.player, b = w.system.byId[id];
   Object.assign(p, createEntity("player", "player", add(w.poses[id].pos, scale(u, b.radius)), u));
   standOn(p, id);

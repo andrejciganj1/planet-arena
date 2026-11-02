@@ -8,6 +8,7 @@
 //   ?debug&at=T          solo: the match clock stands still at T s, so screenshots (tools/look_check.cjs) are
 //                        the same every time; whoever stands on a body is carried there with it
 //   ?debug&nosky         the sky is not painted, to see the plain space it falls back to
+//   ?bots=N              solo: N bots (0 to 3) instead of filling the match to BOT.fill players
 //   ?debug&quality=N     draws at quality level N (0 lowest) all the time, to measure it; window.game.renderer
 //                        .stats() gives the level drawn at, draw calls and triangles
 import * as tuning from "../tuning.js";
@@ -30,7 +31,8 @@ import { burnRate } from "../sim/flares.js";
 const params = new URLSearchParams(location.search);
 const server = params.has("solo") ? null : params.get("server") || (location.hostname.endsWith(".github.io") ? SERVER : null);
 const game = server ? createOnlineGame(tuning, server, await askName(document.body, storedName())) : null;
-const world = game ? game.world : createWorld(tuning);
+const bots = /^[0-3]$/.test(params.get("bots") ?? "") ? Number(params.get("bots")) : tuning.BOT.fill - 1;
+const world = game ? game.world : createWorld(tuning, { fill: bots + 1 });
 const selfId = () => (game ? game.id : "player");
 const audio = createAudio();
 if (params.has("debug")) window.game = { world, audio };

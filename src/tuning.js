@@ -151,7 +151,7 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // of its waiting circle it lets itself drift.
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
-  react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06,
+  react: 0.7, turn: 3, wobble: 1.2, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.4, fireCone: 0.06,
   sight: 300, memory: 30,
   bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 60] },
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],

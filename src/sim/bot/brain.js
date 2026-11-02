@@ -7,9 +7,8 @@ import { add, sub, scale, dist, dot, norm, cross, len, projectOnPlane } from "..
 import { look, seenAt, sightOf } from "./senses.js";
 import { shootAt, pickWeapon } from "./aim.js";
 import { lookToward, moveToward, headingTo } from "./control.js";
-import { shadePoint, flareHeard, inReach, dangerAhead, rescue } from "./survive.js";
-import { route, routeMove, hopPolicy, airPolicy } from "./travel.js";
-import { padPos } from "../pads.js";
+import { shadePoint, flareHeard, inReach, dangerAhead, rescue, nearestBody } from "./survive.js";
+import { route, routeMove, routePoint, hopPolicy, airPolicy } from "./travel.js";
 import { pickupPos, pickupReady, wouldTake } from "../pickups.js";
 
 // seen: who it has had in sight (senses.js); phase: where its aim's drift starts, its own for each bot;
@@ -22,7 +21,7 @@ export function createBrain(id) {
 
 // Everything a life learns; a respawn starts it again.
 const fresh = () => ({
-  seen: {}, target: null, goal: null, danger: null, route: null, flight: null,
+  seen: {}, target: null, goal: null, danger: null, rescue: null, route: null, flight: null,
   nextThink: 0, nextRoute: 0, side: 1, nextSide: 0, last: NO_INPUT, at: -Infinity,
 });
 
@@ -42,15 +41,23 @@ export function thinkBot(world, e, brain, dt) {
   const inSight = foe && foe.alive && sightOf(world, e, foe);
   let input = { ...NO_INPUT };
   if (!e.groundId) {
-    // Just off a pad it chose: fly to where its cue said.
+    // Just off a pad it chose: fly to where its cue said. A flight that runs too long is given up, route and
+    // all, unless the hook has a body: that is the way down.
     if (!brain.flight && brain.route?.kind === "pad") brain.flight = { body: brain.route.landsOn, since: world.t };
-    if (brain.flight && world.t - brain.flight.since > BOT.flight) brain.flight = null;
-    // Falling into the sun or out of the system, or caught in the air by a flare: get to a body first.
-    if (brain.danger || (heard && inReach(world, e))) input = { ...input, ...rescue(world, e, dt) };
+    if (brain.flight && world.t - brain.flight.since > BOT.flight && !e.hook) brain.flight = brain.route = null;
+    // Drifting with no plan (thrown by a blast, say): head for the nearest body.
+    if (!brain.flight && e.airTime > BOT.drift) brain.flight = { body: nearestBody(world, e).id, since: world.t };
+    // Falling into the sun or out of the system, or caught in the air by a flare: get to a body first, and
+    // keep at it until down or hooked on, whatever the next look ahead says.
+    if (brain.danger) brain.rescue = brain.danger;
+    if (e.hook) brain.rescue = null;
+    if (brain.rescue) input = { ...input, ...rescue(world, e, brain.rescue, dt) };
+    else if (heard && inReach(world, e)) input = { ...input, ...rescue(world, e, "sun", dt) };
     else if (brain.flight) input = airPolicy(world, e, brain.flight.body, dt);
     else if (inSight) Object.assign(input, shootAt(world, e, foe, brain, dt));
+    if (e.hook) input.hook = true; // never let go of a caught body in mid-air
   } else {
-    brain.flight = null;
+    brain.flight = brain.rescue = null;
     // A heard flare sends it to its body's night side, still fighting on the way and once there.
     const shade = heard && inReach(world, e) ? shadePoint(world, e) : null;
     if (shade) brain.goal = { kind: "shade", body: e.groundId, point: shade };
@@ -68,7 +75,7 @@ export function thinkBot(world, e, brain, dt) {
     }
     // On its way: onto a pad, circling one for a window, or walking to the goal on this body.
     const travel = brain.route ? routeMove(world, e, brain.route, brain) : null;
-    const point = travel ? padPos(world, brain.route.pad, world.poses) : goal?.point;
+    const point = travel ? routePoint(world, brain.route) : goal?.point;
     const there = !point || (shade && dist(e.pos, shade) <= BOT.shaded);
     const way = there ? null : headingTo(world, e, point);
     if (inSight) {
@@ -105,8 +112,8 @@ function decide(world, e, brain) {
   if (best) {
     const o = world.entities[best];
     brain.target = best;
-    // Someone in the air is hunted on the body they were last seen on, or where it was going.
-    brain.goal = { kind: "hunt", body: o.groundId ?? brain.seen[best].body ?? brain.goal?.body ?? null, point: hitCentre(o) };
+    // Someone in the air is hunted on the body nearest them, where they will come down or hook on.
+    brain.goal = { kind: "hunt", body: o.groundId ?? nearestBody(world, o).id, point: hitCentre(o) };
     return;
   }
   if (recent) {

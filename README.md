@@ -1,8 +1,8 @@
 # Planet Arena: prototype
 
 A prototype, playable alone or online with friends, of a physics arena shooter across a small solar system: one sun, five planets,
-four moons and a few comets. Every body has its own gravity. Blast the dummy off the tiny green planet and watch it fall
-into the sun.
+four moons and a few comets. Every body has its own gravity. Bots fill every match up to 4 players and play by your
+rules: blast one off the tiny green planet and watch it fall into the sun.
 
 From the sun outwards: the hot red planet (close to the sun, so watch your footing), the tiny green
 planet, the mid blue planet where you start (with a small moon), the asteroid belt, the big heavy orange planet
@@ -42,7 +42,8 @@ Then open http://localhost:8100 in a desktop browser and click the page to captu
 
 Open the game from the hosted page (GitHub Pages) and type a name; you join the shared match. To use another
 server, add `?server=ws://host:port` to the page address; `?solo` forces the single-player version. Several
-players share one solar system and one match clock; kills and scores show in the kill feed.
+players share one solar system and one match clock; kills and scores show in the kill feed. Bots make up the
+numbers to 4 and leave as people join.
 
 ## Run the server locally
 
@@ -101,7 +102,12 @@ is a server change too: deploy it with `fly deploy --ha=false`.
   costs you everything but the pistol.
 - Jump pads are the metal plates with an arrow. Green lights mean a launch right now lands on another body;
   red means it won't. Stand near one to see the predicted path.
-- The dummy (a dull grey alien) lives on the tiny green planet and comes back 3 s after it dies.
+- Bots (marked BOT on the scoreboard, Tab) fill the match up to 4 players: alone you face 3. It is a
+  free-for-all, so they fight each other too. A bot plays only through the same controls you have: it sees
+  only what is in sight, reacts after a moment, aims with a person's wobble, rides pads whose cue says they
+  land where it is going, hops short gaps, hooks on to land, grabs pickups on its way and runs for the night
+  side when a flare warns. `?bots=N` (0 to 3) sets how many join you solo. How well they aim lives in `BOT`
+  in `src/tuning.js`.
 
 ## The look
 

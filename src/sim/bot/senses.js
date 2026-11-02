@@ -3,6 +3,7 @@
 import { add, sub, scale, dist } from "../vec.js";
 import { segmentHit } from "../collide.js";
 import { hitSpheres } from "../entity.js";
+import { nearestBody } from "./survive.js";
 
 const eyeOf = (world, e) => add(e.pos, scale(e.up, world.tuning.PLAYER.eye));
 
@@ -20,8 +21,8 @@ export function sightOf(world, e, other) {
 export const canSee = (world, e, other) => sightOf(world, e, other) !== null;
 
 // Notes who e sees now in brain.seen: { first, last, body, rel }, `first` when this sighting began (losing
-// sight starts a new one); where it was as an offset from the body it stood on (null: in the air, rel is then
-// a world position), since the body moves on.
+// sight starts a new one); where it was as an offset from the body it stood on or was nearest, since the
+// body moves on.
 export function look(world, e, brain) {
   const t = world.t;
   for (const o of Object.values(world.entities)) {
@@ -30,10 +31,10 @@ export function look(world, e, brain) {
     if (!at) continue;
     const s = brain.seen[o.id];
     const fresh = !s || t - s.last > 2 * world.tuning.TICK + 1e-9;
-    const body = o.groundId ?? null;
-    brain.seen[o.id] = { first: fresh ? t : s.first, last: t, body, rel: body ? sub(at, world.poses[body].pos) : at };
+    const body = o.groundId ?? nearestBody(world, o).id; // in the air: the body they will come down on, likely
+    brain.seen[o.id] = { first: fresh ? t : s.first, last: t, body, rel: sub(at, world.poses[body].pos) };
   }
 }
 
 // Where a sighting was, now.
-export const seenAt = (world, s) => (s.body ? add(world.poses[s.body].pos, s.rel) : s.rel);
+export const seenAt = (world, s) => add(world.poses[s.body].pos, s.rel);

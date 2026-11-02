@@ -48,20 +48,32 @@ export function dangerAhead(world, e) {
   return null;
 }
 
-// In the air and in trouble (or a flare coming): look at the nearest point of the nearest body, burn the
-// booster towards it and throw the hook once it is in reach and in line.
-export function rescue(world, e, dt) {
-  const { BOT, HOOK, PLAYER } = world.tuning;
-  const eye = add(e.pos, scale(e.up, PLAYER.eye));
+// The nearest body to e (the sun aside) and the point of it nearest e's eye.
+export function nearestBody(world, e) {
+  const eye = add(e.pos, scale(e.up, world.tuning.PLAYER.eye));
   let best = null;
   for (const b of world.system.bodies) {
     if (b.kind === "sun") continue;
     const s = surfaceInfo(b, world.poses[b.id], eye);
-    if (!best || s.dist < best.dist) best = s;
+    if (!best || s.dist < best.dist) best = { ...s, id: b.id };
   }
-  const dir = norm(sub(best.point, eye));
-  const aimed = aimError(e, dir) < BOT.hookCone && best.dist < HOOK.range;
-  // Hold a hook in flight or caught; otherwise press afresh once lined up (a miss must be let go first).
-  const hook = e.hook || e.hookShot ? true : aimed && !e.hookHeld;
-  return { ...lookToward(e, dir, BOT.turn * dt), move: [0, 1], boost: true, hook };
+  return best;
+}
+
+// In the air and in trouble: with a body near enough to hook, look at its nearest point, burn towards it
+// and throw the hook once in line; with none, burn straight away from the danger (out from the sun, or back
+// in towards it from the edge of the system).
+export function rescue(world, e, danger, dt) {
+  const { BOT, HOOK, PLAYER } = world.tuning;
+  const eye = add(e.pos, scale(e.up, PLAYER.eye)), near = nearestBody(world, e);
+  if (e.hook || near.dist < HOOK.range * BOT.reach) {
+    const dir = norm(sub(near.point, eye));
+    const aimed = aimError(e, dir) < BOT.hookCone && near.dist < HOOK.range;
+    // Hold a hook in flight or caught; otherwise press afresh once lined up (a miss must be let go first).
+    const hook = e.hook || e.hookShot ? true : aimed && !e.hookHeld;
+    return { ...lookToward(e, dir, BOT.turn * dt), move: [0, 1], boost: !e.hook, hook };
+  }
+  const out = norm(sub(eye, sunPos(world)));
+  const dir = danger === "void" ? scale(out, -1) : out;
+  return { ...lookToward(e, dir, BOT.turn * dt), move: [0, 1], boost: aimError(e, dir) < 0.5, hook: false };
 }

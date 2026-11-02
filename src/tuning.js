@@ -134,13 +134,15 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // between in a fight (and within the weapon's band); lookahead: s of its own flight it judges ahead for the
 // sun or the void; hookCone: rad off a body it still throws the hook at; shaded: m from its body's night
 // point that counts as sheltered. Travel (bot/travel.js): replan, s between choices of route; cueAge, s a pad
-// cue is trusted for; cueEvery and predict, s between a server's refreshes of one pad's cue and s each flies
-// ahead (pads on bots' bodies only); hop: range, m of gap between surfaces it tries a jump across, predict, s
-// it flies the stand-in; step, how much nearer the goal (a share of the distance) a body must be to be worth
-// a stop on the way; wait, m from a pad it circles waiting for a window; close, m/s it boosts towards a body
-// it flies to while closing slower; flight, s after which it gives up on a flight's plan. detour: m along the
-// surface it goes for a pickup that would help it; low: health under which a health pickup comes before a
-// fight.
+// cue is trusted for; cueEvery, s between a server's refreshes of one pad's cue (pads on bots' bodies only),
+// cueSteps, ticks of its flight worked out per server tick, predict, s it flies ahead; hop: range, m of gap
+// between surfaces it tries a jump across, predict, s it flies the stand-in; step, how much nearer the goal
+// (a share of the distance) a body must be to be worth a stop on the way; wait, m from a pad it circles
+// waiting for a window; close, m/s it boosts towards a body it flies to while closing slower; flight, s after
+// which it gives up on a flight's plan (longer than a pad cue looks ahead); drift, s in the air with no plan
+// before it heads for the nearest body; reach: how many hook ranges off a body it still makes for it when
+// falling into danger, rather than burning away from the danger. detour: m along the surface it goes for a
+// pickup that would help it; low: health under which a health pickup comes before a fight.
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
   react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06,
@@ -148,8 +150,8 @@ export const BOT = {
   bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 800] },
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
   think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
-  replan: 0.5, cueAge: 0.6, cueEvery: 0.4, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
-  close: 6, flight: 20, detour: 25, low: 40,
+  replan: 0.5, cueAge: 0.8, cueEvery: 0.4, cueSteps: 150, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
+  close: 6, flight: 30, drift: 3, reach: 1.5, detour: 25, low: 40,
 };
 
 // One per player slot; index 0 is the solo player's.

@@ -11,9 +11,10 @@ A physics arena shooter across a small solar system, in the browser. Spec:
   prints `OK` when the page has no errors and the clock keeps real time. `?view=x,y,z,tx,ty,tz` fixes a free
   camera for screenshots; `?debug` exposes `window.game = { world, audio, renderer }`; `?debug&at=T` stands the
   match clock still at T s (solo); `?debug&nosky` skips painting the sky; `?debug&quality=N` holds quality
-  level N (0 lowest), and `window.game.renderer.stats()` gives the level, draw calls and triangles.
+  level N (0 lowest), and `window.game.renderer.stats()` gives the level, draw calls and triangles. `?bots=N` (0 to 3)
+  sets how many bots join solo (by default they fill the match to 4).
 - Two-browser check (both servers running): `NODE_PATH=$(dirname $(find ~/.npm/_npx -maxdepth 3 -path '*node_modules/playwright' | head -1)) node tools/net_check.cjs "http://localhost:8100/?server=ws://localhost:8787&debug" shots`
-  prints `OK` when two players see each other and both clocks keep real time.
+  prints `OK` when two players see each other and two bots filling the match, and both clocks keep real time.
 - Sound check (static server running): `NODE_PATH=$(dirname $(find ~/.npm/_npx -maxdepth 3 -path '*node_modules/playwright' | head -1)) node tools/sound_check.cjs "http://localhost:8100/sounds.html"`
   prints each sound's level and length and `OK` when all are audible, unclipped and short (loops steady).
   `http://localhost:8100/sounds.html` plays each sound by hand.

@@ -1,0 +1,106 @@
+// Getting from body to body as a person does: by a pad whose cue shows it lands where it should go, by a
+// jump and the booster across a short gap, and by the hook to land. Every move is first tried with the
+// game's own physics (the pad cues, or a stand-in flown with the same hands), so it never gambles.
+import { add, sub, scale, dist, dot, norm, cross } from "../vec.js";
+import { posesAt } from "../system.js";
+import { surfaceInfo } from "../collide.js";
+import { stepEntity, hitCentre, NO_INPUT } from "../entity.js";
+import { stepHook } from "../hook.js";
+import { padPos } from "../pads.js";
+import { lookToward, aimError, moveToward, headingTo } from "./control.js";
+
+// In the air, heading for bodyId: look at its nearest point, burn towards it while closing slower than
+// BOT.close m/s, and throw the hook once that point is in reach and in line. Lets go once down.
+export function airPolicy(world, e, bodyId, dt) {
+  const { BOT, HOOK, PLAYER } = world.tuning;
+  const eye = add(e.pos, scale(e.up, PLAYER.eye));
+  const s = surfaceInfo(world.system.byId[bodyId], world.poses[bodyId], eye);
+  const dir = norm(sub(s.point, eye));
+  const closing = dot(sub(e.vel, world.poses[bodyId].vel), dir);
+  const aimed = aimError(e, dir) < BOT.hookCone && s.dist < HOOK.range;
+  // Hold a hook in flight or caught; otherwise press afresh once lined up (a miss must be let go first).
+  const hook = e.groundId ? false : e.hook || e.hookShot ? true : aimed && !e.hookHeld;
+  const burn = !e.groundId && closing < BOT.close && !e.hook;
+  return { ...NO_INPUT, ...lookToward(e, dir, BOT.turn * dt), move: burn ? [0, 1] : [0, 0], boost: burn, hook };
+}
+
+// A hop's hands: on the first tick, look its way and jump; then fly with airPolicy.
+export function hopPolicy(world, e, bodyId, first, dt) {
+  if (!first) return airPolicy(world, e, bodyId, dt);
+  const { BOT, PLAYER } = world.tuning;
+  const eye = add(e.pos, scale(e.up, PLAYER.eye));
+  const dir = norm(sub(surfaceInfo(world.system.byId[bodyId], world.poses[bodyId], eye).point, eye));
+  return { ...NO_INPUT, ...lookToward(e, dir, BOT.turn * dt), jump: true };
+}
+
+// Flies a copy of e through a hop to bodyId for BOT.hop.predict s on the bodies' future poses, with the
+// same hands the real hop will use. True when it ends standing on bodyId.
+export function tryHop(world, e, bodyId) {
+  const { TICK, BOT, PLAYER, VOID_RADIUS } = world.tuning;
+  const sim = { tuning: world.tuning, system: world.system, t: world.t, poses: world.poses, prevPoses: world.poses, events: [] };
+  const c = { ...e, pos: [...e.pos], vel: [...e.vel], up: [...e.up], forward: [...e.forward], hook: null, hookShot: null, hookHeld: false, hookArmed: false };
+  const sun = world.system.sun;
+  for (let i = 0; i < BOT.hop.predict / TICK; i++) {
+    const input = hopPolicy(sim, c, bodyId, i === 0, TICK);
+    sim.prevPoses = sim.poses;
+    sim.t += TICK;
+    sim.poses = posesAt(world.system, sim.t);
+    stepEntity(sim, c, input, TICK);
+    stepHook(sim, c, !!input.hook, TICK);
+    const d = dist(hitCentre(c), sim.poses[sun.id].pos);
+    if (d < sun.radius + PLAYER.radius || d > VOID_RADIUS) return false;
+    if (i > 0 && c.groundId) return c.groundId === bodyId;
+  }
+  return false;
+}
+
+// Bodies by their surfaces' gap from `here`'s, for hops.
+const gap = (world, a, b) => dist(world.poses[a].pos, world.poses[b].pos) - world.system.byId[a].radius - world.system.byId[b].radius;
+// A step towards `goal`: the goal itself, or a body other than a comet (which would carry it off) at most
+// BOT.step of `here`'s distance from it, centre to centre.
+function nearer(world, x, here, goal) {
+  if (x === goal) return true;
+  if (world.system.byId[x].kind === "comet") return false;
+  const to = (id) => dist(world.poses[id].pos, world.poses[goal].pos);
+  return to(x) < world.tuning.BOT.step * to(here);
+}
+
+// The way from e's body towards goalBody, chosen afresh every BOT.replan s:
+// { kind: "walk" } on it already; { kind: "hop", body } over a gap a stand-in crossed; { kind: "pad", pad,
+// landsOn } onto a pad whose fresh cue lands on the goal or a body nearer it; else { kind: "wait", pad }
+// beside the pad that points most its way, for a window.
+export function route(world, e, goalBody) {
+  const { BOT, PAD } = world.tuning;
+  const here = e.groundId;
+  if (here === goalBody) return { kind: "walk" };
+  for (const b of world.system.bodies) {
+    if (b.kind === "sun" || b.id === here || gap(world, here, b.id) > BOT.hop.range || !nearer(world, b.id, here, goalBody)) continue;
+    if (tryHop(world, e, b.id)) return { kind: "hop", body: b.id };
+  }
+  const mine = world.pads.filter((p) => p.body === here);
+  let best = null;
+  for (const pad of mine) {
+    const cue = world.cues[pad.id];
+    if (!cue || world.t - cue.at > BOT.cueAge || !cue.landsOn || !nearer(world, cue.landsOn, here, goalBody)) continue;
+    // The goal itself beats a step nearer; then the closer pad.
+    const score = (cue.landsOn === goalBody ? 0 : 1000) + dist(e.pos, padPos(world, pad, world.poses));
+    if (!best || score < best.score) best = { kind: "pad", pad, landsOn: cue.landsOn, score };
+  }
+  if (best) return best;
+  if (!mine.length) return { kind: "stuck" };
+  const towards = norm(sub(world.poses[goalBody].pos, world.poses[here].pos));
+  const pad = mine.reduce((a, p) => (dot(p.dir, towards) > dot(a.dir, towards) ? p : a));
+  return { kind: "wait", pad };
+}
+
+// The move for a route on the ground: onto the pad, or round the waiting spot BOT.wait m from it, never
+// within PAD.touch of it (a waiting bot is never still: it circles).
+export function routeMove(world, e, r, brain) {
+  const { BOT, PAD } = world.tuning;
+  if (r.kind !== "pad" && r.kind !== "wait") return null;
+  const at = padPos(world, r.pad, world.poses);
+  if (r.kind === "pad") return moveToward(e, headingTo(world, e, at));
+  const d = dist(e.pos, at), to = headingTo(world, e, at), across = scale(cross(to, e.up), brain.side);
+  const keep = d < Math.max(BOT.wait - 1, PAD.touch + 1) ? -1 : d > BOT.wait + 1 ? 1 : 0;
+  return moveToward(e, add(across, scale(to, keep)));
+}

@@ -8,16 +8,22 @@ import { look, seenAt, sightOf } from "./senses.js";
 import { shootAt, pickWeapon } from "./aim.js";
 import { lookToward, moveToward, headingTo } from "./control.js";
 import { shadePoint, flareHeard, inReach, dangerAhead, rescue } from "./survive.js";
+import { route, routeMove, hopPolicy, airPolicy } from "./travel.js";
+import { padPos } from "../pads.js";
 
 // seen: who it has had in sight (senses.js); phase: where its aim's drift starts, its own for each bot;
-// rand: its own dice. target: who it fights or hunts; goal: { kind, body, point } where it is going.
+// rand: its own dice. target: who it fights or hunts; goal: { kind, body, point } where it is going; route:
+// how it gets to goal.body (travel.js); flight: { body, since } the body it is flying to.
 export function createBrain(id) {
   const r = hashRand(`bot|${id}`);
   return { id, rand: r, phase: [2 * Math.PI * r(), 2 * Math.PI * r()], ...fresh() };
 }
 
 // Everything a life learns; a respawn starts it again.
-const fresh = () => ({ seen: {}, target: null, goal: null, danger: null, nextThink: 0, side: 1, nextSide: 0, last: NO_INPUT, at: -Infinity });
+const fresh = () => ({
+  seen: {}, target: null, goal: null, danger: null, route: null, flight: null,
+  nextThink: 0, nextRoute: 0, side: 1, nextSide: 0, last: NO_INPUT, at: -Infinity,
+});
 
 export function thinkBot(world, e, brain, dt) {
   const { BOT, TICK } = world.tuning;
@@ -31,21 +37,44 @@ export function thinkBot(world, e, brain, dt) {
     brain.danger = dangerAhead(world, e);
   }
   const heard = flareHeard(world);
+  const foe = brain.target ? world.entities[brain.target] : null;
+  const inSight = foe && foe.alive && sightOf(world, e, foe);
   let input = { ...NO_INPUT };
-  // Falling into the sun or out of the system, or caught in the air by a flare: get to a body first.
-  if (!e.groundId && (brain.danger || (heard && inReach(world, e)))) input = { ...input, ...rescue(world, e, dt) };
-  else {
+  if (!e.groundId) {
+    // Just off a pad it chose: fly to where its cue said.
+    if (!brain.flight && brain.route?.kind === "pad") brain.flight = { body: brain.route.landsOn, since: world.t };
+    if (brain.flight && world.t - brain.flight.since > BOT.flight) brain.flight = null;
+    // Falling into the sun or out of the system, or caught in the air by a flare: get to a body first.
+    if (brain.danger || (heard && inReach(world, e))) input = { ...input, ...rescue(world, e, dt) };
+    else if (brain.flight) input = airPolicy(world, e, brain.flight.body, dt);
+    else if (inSight) Object.assign(input, shootAt(world, e, foe, brain, dt));
+  } else {
+    brain.flight = null;
     // A heard flare sends it to its body's night side, still fighting on the way and once there.
     const shade = heard && inReach(world, e) ? shadePoint(world, e) : null;
     if (shade) brain.goal = { kind: "shade", body: e.groundId, point: shade };
-    const foe = brain.target ? world.entities[brain.target] : null;
-    const inSight = foe && foe.alive && sightOf(world, e, foe);
-    const way = brain.goal?.point && (!shade || dist(e.pos, shade) > BOT.shaded) ? headingTo(world, e, brain.goal.point) : null;
+    const goal = brain.goal;
+    if (!goal?.body || goal.body === e.groundId) brain.route = null;
+    else if (world.t >= brain.nextRoute) {
+      brain.route = route(world, e, goal.body);
+      brain.nextRoute = world.t + BOT.replan;
+    }
+    if (brain.route?.kind === "hop") {
+      brain.flight = { body: brain.route.body, since: world.t };
+      brain.route = null;
+      brain.last = hopPolicy(world, e, brain.flight.body, true, dt);
+      return brain.last;
+    }
+    // On its way: onto a pad, circling one for a window, or walking to the goal on this body.
+    const travel = brain.route ? routeMove(world, e, brain.route, brain) : null;
+    const point = travel ? padPos(world, brain.route.pad, world.poses) : goal?.point;
+    const there = !point || (shade && dist(e.pos, shade) <= BOT.shaded);
+    const way = there ? null : headingTo(world, e, point);
     if (inSight) {
       Object.assign(input, shootAt(world, e, foe, brain, dt));
-      input.move = shade ? (way ? moveToward(e, way) : [0, 0]) : fightMove(world, e, foe, brain);
+      input.move = travel ?? (shade ? (way ? moveToward(e, way) : [0, 0]) : fightMove(world, e, foe, brain));
     } else if (way) {
-      input.move = moveToward(e, way);
+      input.move = travel ?? moveToward(e, way);
       Object.assign(input, lookToward(e, way, BOT.turn * dt));
     }
   }
@@ -67,8 +96,10 @@ function decide(world, e, brain) {
     } else if (world.t - s.last <= BOT.memory && (!recent || s.last > brain.seen[recent].last)) recent = id;
   }
   if (best) {
+    const o = world.entities[best];
     brain.target = best;
-    brain.goal = { kind: "hunt", body: world.entities[best].groundId, point: hitCentre(world.entities[best]) };
+    // Someone in the air is hunted on the body they were last seen on, or where it was going.
+    brain.goal = { kind: "hunt", body: o.groundId ?? brain.seen[best].body ?? brain.goal?.body ?? null, point: hitCentre(o) };
     return;
   }
   if (recent) {
@@ -85,17 +116,18 @@ function decide(world, e, brain) {
   roam(world, e, brain);
 }
 
-// A new spot on its body every BOT.roam s, or when it gets there.
+// With nobody about: a random spot on a random body of SPAWN_BODIES (where people spawn), for BOT.roam s
+// once there, or until it gets to it.
 function roam(world, e, brain) {
-  const { BOT } = world.tuning;
+  const { BOT, SPAWN_BODIES } = world.tuning;
   const g = brain.goal;
-  if (g?.kind === "roam" && world.t < g.until && dist(e.pos, add(world.poses[g.body].pos, g.rel)) > 2) {
+  if (g?.kind === "roam") {
     g.point = add(world.poses[g.body].pos, g.rel);
-    return;
+    if (e.groundId !== g.body) g.until = world.t + BOT.roam;
+    if (world.t < g.until && dist(e.pos, g.point) > 2) return;
   }
-  const body = e.groundId;
-  if (!body) return void (brain.goal = null);
-  const r = brain.rand, z = 2 * r() - 1, a = 2 * Math.PI * r(), s = Math.sqrt(1 - z * z);
+  const r = brain.rand, body = SPAWN_BODIES[Math.floor(r() * SPAWN_BODIES.length)];
+  const z = 2 * r() - 1, a = 2 * Math.PI * r(), s = Math.sqrt(1 - z * z);
   const rel = scale([s * Math.cos(a), z, s * Math.sin(a)], world.system.byId[body].radius);
   brain.goal = { kind: "roam", body, rel, point: add(world.poses[body].pos, rel), until: world.t + BOT.roam };
 }

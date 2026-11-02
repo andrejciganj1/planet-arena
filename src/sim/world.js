@@ -4,7 +4,7 @@ import { createSystem, posesAt } from "./system.js";
 import { createEntity, standOn, stepEntity, hitCentre, NO_INPUT } from "./entity.js";
 import { sphereContacts } from "./collide.js";
 import { radiusAt, normalAt } from "./shape.js";
-import { padPos, touchPads, refreshCues } from "./pads.js";
+import { padPos, touchPads, refreshCues, refreshBotCues } from "./pads.js";
 import { fire, stepProjectiles } from "./weapons.js";
 import { record } from "./lag.js";
 import { stepPickups } from "./pickups.js";
@@ -241,6 +241,7 @@ export function stepWorld(world, inputs, dt) {
   stepAsteroids(world, dt);
   stepFlare(world, dt);
   if (!world.noCues) refreshCues(world);
+  else if (world.brains && Object.keys(world.brains).length) refreshBotCues(world);
 
   const sun = world.system.sun;
   const { KILL } = world.tuning;

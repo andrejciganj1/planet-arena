@@ -36,9 +36,9 @@ export function touchPads(world, e) {
   }
 }
 
-// Launches a stand-in from the pad at time t and flies it with no input on the future poses.
+// Launches a stand-in from the pad at time t and flies it with no input on the future poses for `horizon` s.
 // landsOn: the first other body it stands on, or null for the sun, the void, home or a timeout.
-export function predictLaunch(world, pad, t) {
+export function predictLaunch(world, pad, t, horizon = world.tuning.PAD_CUE.predict) {
   const { TICK, PAD_CUE, PLAYER, VOID_RADIUS } = world.tuning;
   const sim = { tuning: world.tuning, system: world.system, t, poses: posesAt(world.system, t), events: [] };
   sim.prevPoses = sim.poses;
@@ -49,7 +49,7 @@ export function predictLaunch(world, pad, t) {
   launch(sim, e, pad);
   const sun = world.system.sun;
   const path = [[...e.pos]];
-  const steps = Math.round(PAD_CUE.predict / TICK);
+  const steps = Math.round(horizon / TICK);
   for (let i = 1; i <= steps; i++) {
     sim.prevPoses = sim.poses;
     sim.t += TICK;
@@ -70,14 +70,26 @@ export function predictLaunch(world, pad, t) {
   return { landsOn: null, path };
 }
 
-// One pad per tick at most, the stalest first, once its cue is PAD_CUE.refresh old: the predictions
-// spread over ticks instead of all landing in one frame.
-export function refreshCues(world) {
+// One pad per tick at most, the stalest first, once its cue is `every` s old: the predictions spread over
+// ticks instead of all landing in one frame. `horizon`: s each prediction flies (PAD_CUE.predict if left out).
+export function refreshCues(world, pads = world.pads, every = world.tuning.PAD_CUE.refresh, horizon) {
   let stale = null, oldest = -1;
-  for (const pad of world.pads) {
+  for (const pad of pads) {
     const cue = world.cues[pad.id];
     const age = cue ? world.t - cue.at : Infinity;
-    if (age >= world.tuning.PAD_CUE.refresh && age > oldest) (stale = pad), (oldest = age);
+    if (age >= every && age > oldest) (stale = pad), (oldest = age);
   }
-  if (stale) world.cues[stale.id] = { ...predictLaunch(world, stale, world.t), at: world.t };
+  if (stale) world.cues[stale.id] = { ...predictLaunch(world, stale, world.t, horizon), at: world.t };
+}
+
+// A server draws no cues, but its bots read them: only the pads on bodies a bot stands on, less often and
+// less far ahead (BOT.cueEvery, BOT.predict), so a server tick stays cheap.
+export function refreshBotCues(world) {
+  const { BOT } = world.tuning;
+  const bodies = new Set();
+  for (const id of Object.keys(world.brains)) {
+    const e = world.entities[id];
+    if (e?.alive && e.groundId) bodies.add(e.groundId);
+  }
+  refreshCues(world, world.pads.filter((p) => bodies.has(p.body)), BOT.cueEvery, BOT.predict);
 }

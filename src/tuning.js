@@ -126,19 +126,28 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // Bots (sim/bot/): fill, how many players bots make a match up to (people take their places); names, theirs,
 // invented, given in order to whoever needs one. How a person aims, the fair-fight numbers to tune after a
 // playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
-// m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's motion it leads; fireCone, rad off its
-// aim it still fires; sight, m it makes a player out; memory, s it chases where it last saw someone. bands:
-// m each weapon is chosen within, tried in `prefer` order (the pistol always works). think: s between choices
-// of who to fight and where to go; roam: s it heads for one spot when nobody is about; strafe: s range between
-// flips of its side to side; keep: m it tries to stay between in a fight (and within the weapon's band);
-// lookahead: s of its own flight it judges ahead for the sun or the void; hookCone: rad off a body it still
-// throws the hook at; shaded: m from its body's night point that counts as sheltered.
+// m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's
+// motion it leads; fireCone, rad off its aim it still fires; sight, m it makes a player out; memory, s it
+// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order (the
+// pistol always works). think: s between choices of who to fight and where to go; roam: s it heads for one
+// spot when nobody is about; strafe: s range between flips of its side to side; keep: m it tries to stay
+// between in a fight (and within the weapon's band); lookahead: s of its own flight it judges ahead for the
+// sun or the void; hookCone: rad off a body it still throws the hook at; shaded: m from its body's night
+// point that counts as sheltered. Travel (bot/travel.js): replan, s between choices of route; cueAge, s a pad
+// cue is trusted for; cueEvery and predict, s between a server's refreshes of one pad's cue and s each flies
+// ahead (pads on bots' bodies only); hop: range, m of gap between surfaces it tries a jump across, predict, s
+// it flies the stand-in; step, how much nearer the goal (a share of the distance) a body must be to be worth
+// a stop on the way; wait, m from a pad it circles waiting for a window; close, m/s it boosts towards a body
+// it flies to while closing slower; flight, s after which it gives up on a flight's plan.
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
-  react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06, sight: 300, memory: 8,
+  react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06,
+  sight: 300, memory: 30,
   bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 800] },
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
   think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
+  replan: 0.5, cueAge: 0.6, cueEvery: 0.4, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
+  close: 6, flight: 20,
 };
 
 // One per player slot; index 0 is the solo player's.

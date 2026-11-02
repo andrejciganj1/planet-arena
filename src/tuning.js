@@ -124,8 +124,17 @@ export const KILL = { standing: 1 };
 export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade: 3, rate: 25, full: 80, reach: 150, hover: 4 };
 
 // Bots (sim/bot/): fill, how many players bots make a match up to (people take their places); names, theirs,
-// invented, given in order to whoever needs one.
-export const BOT = { fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"] };
+// invented, given in order to whoever needs one. How a person aims, the fair-fight numbers to tune after a
+// playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
+// m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's motion it leads; fireCone, rad off its
+// aim it still fires; sight, m it makes a player out; memory, s it chases where it last saw someone. bands:
+// m each weapon is chosen within, tried in `prefer` order (the pistol always works).
+export const BOT = {
+  fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
+  react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06, sight: 300, memory: 8,
+  bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 800] },
+  prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
+};
 
 // One per player slot; index 0 is the solo player's.
 export const COLOURS = [0xffd23f, 0xe8505b, 0x4fb0e8, 0x6fd36b, 0xb06fe8, 0xff8a3d, 0x3fd9c4, 0xf08bc8];

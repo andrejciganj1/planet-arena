@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as tuning from "../src/tuning.js";
-import { createWorld, stepWorld, addPlayer, removePlayer } from "../src/sim/world.js";
+import { createWorld, stepWorld, addPlayer, removePlayer, addBot } from "../src/sim/world.js";
 import { explode } from "../src/sim/weapons.js";
-import { hitCentre } from "../src/sim/entity.js";
-import { add } from "../src/sim/vec.js";
+import { hitCentre, createEntity, standOn } from "../src/sim/entity.js";
+import { add, scale, norm } from "../src/sim/vec.js";
 import { snapshot } from "../src/net/protocol.js";
+import { thinkBot } from "../src/sim/bot/brain.js";
+import { canSee } from "../src/sim/bot/senses.js";
 
-const { TICK, COLOURS, BOT } = tuning;
+const { TICK, COLOURS, BOT, WEAPON_ORDER, WEAPONS } = tuning;
 
 const botIds = (w) => Object.keys(w.players).filter((id) => w.players[id].bot);
 
@@ -91,4 +93,71 @@ test("snapshot marks bots", () => {
   assert.equal(botIds(w).length, 3);
   for (const id of botIds(w)) assert.equal(snap.players[id].bot, true);
   assert.equal(snap.players.p1.bot, undefined);
+});
+
+// An online world with no flares, pads or pickups, and no bots until a test adds them.
+function arena() {
+  const w = { ...createWorld({ ...tuning, FLARE: { ...tuning.FLARE, first: Infinity } }, { solo: false }), pads: [] };
+  for (const pk of tuning.PICKUPS) w.pickups[pk.id] = { readyAt: Infinity };
+  return w;
+}
+// e moved to stand on `body` where u points, everything held.
+function put(w, e, body, u) {
+  const b = w.system.byId[body], n = norm(u);
+  Object.assign(e, createEntity(e.id, "player", add(w.poses[body].pos, scale(n, b.radius)), n), { shots: e.shots });
+  standOn(e, body);
+  e.weapons = [...WEAPON_ORDER];
+  for (const k of WEAPON_ORDER) if (WEAPONS[k].ammo) e.ammo[k] = WEAPONS[k].ammo.max;
+  return e;
+}
+
+test("two bots on one planet fight it out", () => {
+  const w = arena();
+  const a = put(w, addBot(w), "mid", [0, 1, 0]), b = put(w, addBot(w), "mid", [1, -0.3, 0.2]);
+  let death = null;
+  for (let i = 0; i < 30 / TICK && !death; i++) {
+    stepWorld(w, {}, TICK);
+    death = w.events.find((ev) => ev.type === "death");
+    w.events = [];
+  }
+  assert.ok(death, "someone died within 30 s");
+  assert.equal(death.cause, "damage");
+  const killer = death.id === a.id ? b.id : a.id;
+  assert.equal(death.by, killer);
+  assert.equal(w.scores[killer].kills, 1);
+});
+
+test("a bot never fires at what it cannot see", () => {
+  const w = { ...createWorld(tuning, { solo: false, fill: 4 }) };
+  let shots = 0;
+  for (let i = 0; i < 60 / TICK; i++) {
+    const inputs = {};
+    for (const [id, brain] of Object.entries(w.brains)) {
+      const e = w.entities[id];
+      if (!e.alive) continue;
+      const input = (inputs[id] = thinkBot(w, e, brain, TICK));
+      if (!input.fire) continue;
+      const target = w.entities[brain.target];
+      assert.ok(target && canSee(w, e, target), `${id} fired at ${brain.target} unseen at ${w.t.toFixed(2)}`);
+      shots++;
+    }
+    stepWorld(w, inputs, TICK);
+    w.events = [];
+  }
+  assert.ok(shots > 0, "they did fight");
+});
+
+test("a respawned bot starts with a clean brain", () => {
+  const w = arena();
+  const a = put(w, addBot(w), "heavy", [0, 1, 0]);
+  put(w, addBot(w), "heavy", [0.3, 1, 0]);
+  const brain = w.brains[a.id];
+  for (let i = 0; i < 60; i++) stepWorld(w, {}, TICK);
+  assert.ok(Object.keys(brain.seen).length > 0 && brain.target, "it saw and picked someone");
+  a.health = 0;
+  stepWorld(w, {}, TICK);
+  while (!a.alive) stepWorld(w, {}, TICK);
+  stepWorld(w, {}, TICK);
+  const fresh = Object.values(brain.seen).every((s) => s.first > w.t - 2 * TICK);
+  assert.ok(fresh, "nothing remembered from the last life");
 });

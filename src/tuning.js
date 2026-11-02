@@ -128,12 +128,15 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
 // m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's motion it leads; fireCone, rad off its
 // aim it still fires; sight, m it makes a player out; memory, s it chases where it last saw someone. bands:
-// m each weapon is chosen within, tried in `prefer` order (the pistol always works).
+// m each weapon is chosen within, tried in `prefer` order (the pistol always works). think: s between choices
+// of who to fight and where to go; roam: s it heads for one spot when nobody is about; strafe: s range between
+// flips of its side to side; keep: m it tries to stay between in a fight (and within the weapon's band).
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
   react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06, sight: 300, memory: 8,
   bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 800] },
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
+  think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30],
 };
 
 // One per player slot; index 0 is the solo player's.

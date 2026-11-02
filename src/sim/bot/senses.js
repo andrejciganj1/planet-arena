@@ -1,6 +1,6 @@
 // What a bot can know of other players: only who is in plain sight, as a person at the screen would. Bodies
 // block the view; asteroids and players don't.
-import { add, scale, dist } from "../vec.js";
+import { add, sub, scale, dist } from "../vec.js";
 import { segmentHit } from "../collide.js";
 import { hitSpheres } from "../entity.js";
 
@@ -19,8 +19,9 @@ export function sightOf(world, e, other) {
 
 export const canSee = (world, e, other) => sightOf(world, e, other) !== null;
 
-// Notes who e sees now in brain.seen: { first, last, pos }, `first` when this sighting began (losing sight
-// starts a new one).
+// Notes who e sees now in brain.seen: { first, last, body, rel }, `first` when this sighting began (losing
+// sight starts a new one); where it was as an offset from the body it stood on (null: in the air, rel is then
+// a world position), since the body moves on.
 export function look(world, e, brain) {
   const t = world.t;
   for (const o of Object.values(world.entities)) {
@@ -29,6 +30,10 @@ export function look(world, e, brain) {
     if (!at) continue;
     const s = brain.seen[o.id];
     const fresh = !s || t - s.last > 2 * world.tuning.TICK + 1e-9;
-    brain.seen[o.id] = { first: fresh ? t : s.first, last: t, pos: at };
+    const body = o.groundId ?? null;
+    brain.seen[o.id] = { first: fresh ? t : s.first, last: t, body, rel: body ? sub(at, world.poses[body].pos) : at };
   }
 }
+
+// Where a sighting was, now.
+export const seenAt = (world, s) => (s.body ? add(world.poses[s.body].pos, s.rel) : s.rel);

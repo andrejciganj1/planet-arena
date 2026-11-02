@@ -7,16 +7,17 @@ import { sightOf } from "./senses.js";
 import { lookToward, aimError } from "./control.js";
 import { ROCKET, BOT as DEFAULT_BOT } from "../../tuning.js";
 
-// The weapon for a target d m off: the first preferred one e holds with ammo whose band takes d. A rocket
-// that close would blow the shooter up too.
+// The weapon for a target d m off: the first preferred one e holds with ammo whose band takes d, or null
+// when none reaches (a person wouldn't waste the shots). A rocket closer than its splash and BOT.rocketMargin
+// would blow the shooter up too.
 export function pickWeapon(e, d, BOT = DEFAULT_BOT) {
   const { bands, prefer } = BOT;
   for (const w of prefer) {
     if (!e.weapons.includes(w) || (w !== "pistol" && !(e.ammo[w] > 0))) continue;
-    if (w === "rocket" && d < ROCKET.splash + 2) continue;
+    if (w === "rocket" && d < ROCKET.splash + BOT.rocketMargin) continue;
     if (d >= bands[w][0] && d <= bands[w][1]) return w;
   }
-  return "pistol";
+  return null;
 }
 
 // Where to point to hit foe with `weapon`: the part of it in sight, led by BOT.lead of how it moves against
@@ -46,11 +47,11 @@ export function shootAt(world, e, foe, brain, dt) {
   const eye = add(e.pos, scale(e.up, PLAYER.eye));
   const at = sightOf(world, e, foe), seen = brain.seen[foe.id];
   const weapon = pickWeapon(e, dist(eye, at ?? hitCentre(foe)), BOT);
-  const dir = aimAt(world, e, foe, brain, weapon);
+  const dir = aimAt(world, e, foe, brain, weapon ?? e.weapon);
   const ready = !!at && !!seen && world.t - seen.first >= BOT.react - 1e-9;
   return {
     ...lookToward(e, dir, BOT.turn * dt),
-    weapon: weapon !== e.weapon ? weapon : null,
+    weapon: weapon && weapon !== e.weapon ? weapon : null,
     fire: ready && weapon === e.weapon && aimError(e, dir) < BOT.fireCone,
   };
 }

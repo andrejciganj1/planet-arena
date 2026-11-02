@@ -8,6 +8,7 @@ import { radiusAt } from "../shape.js";
 import { flareAt } from "../flares.js";
 import { hitCentre } from "../entity.js";
 import { lookToward, aimError } from "./control.js";
+import { landingPoint } from "./travel.js";
 
 const sunPos = (world) => world.poses[world.system.sun.id].pos;
 
@@ -32,7 +33,7 @@ export const inReach = (world, e) => dist(hitCentre(e), sunPos(world)) < world.t
 // body (null). Coarse steps: a person's judgement, not the game's.
 export function dangerAhead(world, e) {
   if (e.groundId) return null;
-  const { BOT, VOID_RADIUS, PLAYER } = world.tuning, sun = world.system.sun, dt = 0.05;
+  const { BOT, VOID_RADIUS, PLAYER } = world.tuning, sun = world.system.sun, dt = BOT.judgeStep;
   let p = hitCentre(e), v = [...e.vel];
   for (let t = dt; t <= BOT.lookahead + 1e-9; t += dt) {
     const poses = posesAt(world.system, world.t + t);
@@ -48,12 +49,12 @@ export function dangerAhead(world, e) {
   return null;
 }
 
-// The nearest body to e (the sun aside) and the point of it nearest e's eye.
-export function nearestBody(world, e) {
+// The nearest body to e (the sun aside, and comets unless `comets`) and the point of it nearest e's eye.
+export function nearestBody(world, e, comets = true) {
   const eye = add(e.pos, scale(e.up, world.tuning.PLAYER.eye));
   let best = null;
   for (const b of world.system.bodies) {
-    if (b.kind === "sun") continue;
+    if (b.kind === "sun" || (!comets && b.kind === "comet")) continue;
     const s = surfaceInfo(b, world.poses[b.id], eye);
     if (!best || s.dist < best.dist) best = { ...s, id: b.id };
   }
@@ -67,7 +68,7 @@ export function rescue(world, e, danger, dt) {
   const { BOT, HOOK, PLAYER } = world.tuning;
   const eye = add(e.pos, scale(e.up, PLAYER.eye)), near = nearestBody(world, e);
   if (e.hook || near.dist < HOOK.range * BOT.reach) {
-    const dir = norm(sub(near.point, eye));
+    const dir = norm(sub(landingPoint(world, near.id, eye).point, eye)); // clear of its pads
     const aimed = aimError(e, dir) < BOT.hookCone && near.dist < HOOK.range;
     // Hold a hook in flight or caught; otherwise press afresh once lined up (a miss must be let go first).
     const hook = e.hook || e.hookShot ? true : aimed && !e.hookHeld;
@@ -75,5 +76,5 @@ export function rescue(world, e, danger, dt) {
   }
   const out = norm(sub(eye, sunPos(world)));
   const dir = danger === "void" ? scale(out, -1) : out;
-  return { ...lookToward(e, dir, BOT.turn * dt), move: [0, 1], boost: aimError(e, dir) < 0.5, hook: false };
+  return { ...lookToward(e, dir, BOT.turn * dt), move: [0, 1], boost: aimError(e, dir) < BOT.burnCone, hook: false };
 }

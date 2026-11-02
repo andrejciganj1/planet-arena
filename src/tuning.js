@@ -128,30 +128,37 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
 // m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's
 // motion it leads; fireCone, rad off its aim it still fires; sight, m it makes a player out; memory, s it
-// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order (the
-// pistol always works). think: s between choices of who to fight and where to go; roam: s it heads for one
-// spot when nobody is about; strafe: s range between flips of its side to side; keep: m it tries to stay
-// between in a fight (and within the weapon's band); lookahead: s of its own flight it judges ahead for the
-// sun or the void; hookCone: rad off a body it still throws the hook at; shaded: m from its body's night
-// point that counts as sheltered. Travel (bot/travel.js): replan, s between choices of route; cueAge, s a pad
-// cue is trusted for; cueEvery, s between a server's refreshes of one pad's cue (pads on bots' bodies only),
-// cueSteps, ticks of its flight worked out per server tick, predict, s it flies ahead; hop: range, m of gap
-// between surfaces it tries a jump across, predict, s it flies the stand-in; step, how much nearer the goal
-// (a share of the distance) a body must be to be worth a stop on the way; wait, m from a pad it circles
-// waiting for a window; close, m/s it boosts towards a body it flies to while closing slower; flight, s after
-// which it gives up on a flight's plan (longer than a pad cue looks ahead); drift, s in the air with no plan
-// before it heads for the nearest body; reach: how many hook ranges off a body it still makes for it when
-// falling into danger, rather than burning away from the danger. detour: m along the surface it goes for a
-// pickup that would help it; low: health under which a health pickup comes before a fight.
+// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order; beyond
+// all of them it holds its fire (and never fires a rocket within its splash and rocketMargin m). think: s
+// between choices of who to fight and where to go; roam: s it heads for one spot when nobody is about;
+// strafe: s range between flips of its side to side; keep: m it tries to stay between in a fight (and within
+// the weapon's band); lookahead: s of its own flight it judges ahead for the sun or the void; hookCone: rad
+// off a body it still throws the hook at; shaded: m from its body's night point that counts as sheltered.
+// Travel (bot/travel.js): replan, s between choices of route; cueAge, s a pad cue is trusted for; cueEvery, s
+// between a server's refreshes of one pad's cue (pads on bots' bodies only), cueSteps, ticks of its flight
+// worked out per server tick, predict, s it flies ahead; hop: range, m of gap between surfaces it tries a
+// jump across, predict, s it flies the stand-in; step, how much nearer the goal (a share of the distance) a
+// body must be to be worth a stop on the way; wait, m from a pad it circles waiting for a window; close, m/s
+// it boosts towards a body it flies to while closing slower; flight, s after which it gives up on a flight's
+// plan (longer than a pad cue looks ahead); drift, s in the air with no plan before it heads for the nearest
+// body; reach: how many hook ranges off a body it still makes for it when falling into danger, rather than
+// burning away from the danger. detour: m along the surface it goes for a pickup that would help it; low:
+// health under which a health pickup comes before a fight. padClear: m beyond a pad's touch it keeps from
+// pads it doesn't mean to take, and lands from any; kick and landAway: thrown by a pad unasked, s it burns
+// level away from it and m from it it lands, never hooking; patience: s it waits by a pad for a window before
+// giving that goal up for giveUp s. arrive: m from a spot it counts as there; judgeStep: s steps of its look
+// ahead at a flight; burnCone: rad off away-from-danger it must face before burning; waitBand: m either side
+// of its waiting circle it lets itself drift.
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
   react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06,
   sight: 300, memory: 30,
-  bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 800] },
+  bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 60] },
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
   think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
   replan: 0.5, cueAge: 0.8, cueEvery: 0.4, cueSteps: 150, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
-  close: 6, flight: 30, drift: 3, reach: 1.5, detour: 25, low: 40,
+  close: 6, flight: 30, drift: 3, reach: 1.5, detour: 25, low: 40, padClear: 1.5, patience: 12, giveUp: 30, kick: 1, landAway: 8, rocketMargin: 2, arrive: 2,
+  judgeStep: 0.05, burnCone: 0.5, waitBand: 1,
 };
 
 // One per player slot; index 0 is the solo player's.

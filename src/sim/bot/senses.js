@@ -31,7 +31,9 @@ export function look(world, e, brain) {
     if (!at) continue;
     const s = brain.seen[o.id];
     const fresh = !s || t - s.last > 2 * world.tuning.TICK + 1e-9;
-    const body = o.groundId ?? nearestBody(world, o).id; // in the air: the body they will come down on, likely
+    // In the air or on a comet (which carries them off), the body nearest them: where to look for them next.
+    const ground = o.groundId && world.system.byId[o.groundId].kind !== "comet" ? o.groundId : null;
+    const body = ground ?? nearestBody(world, o, false).id;
     brain.seen[o.id] = { first: fresh ? t : s.first, last: t, body, rel: sub(at, world.poses[body].pos) };
   }
 }

@@ -44,7 +44,7 @@ test("no rocket inside its own splash", () => {
   assert.equal(pickWeapon(e, 30), "railgun");
   arm(e, ["pistol", "shotgun"]);
   assert.equal(pickWeapon(e, 10), "shotgun");
-  assert.equal(pickWeapon(e, 100), "pistol");
+  assert.equal(pickWeapon(e, 100), null, "out of every weapon's reach: none");
   arm(e, ["pistol", "rocket"]);
   e.ammo.rocket = 0;
   assert.equal(pickWeapon(e, 20), "pistol", "no ammo, no rocket");
@@ -91,4 +91,22 @@ test("it waits BOT.react before firing at someone who just came into view", () =
   }
   assert.ok(firstShot !== null, "it fired within a second");
   assert.ok(firstShot >= BOT.react - 1e-9, `fired after ${firstShot.toFixed(2)} s`);
+});
+
+test("it doesn't shoot at someone out of its weapons' reach", () => {
+  const { w, bot, foe } = duel("heavy", [0, 1, 0], [0.3, 1, 0]);
+  const brain = createBrain("bot");
+  arm(bot, ["pistol"]);
+  // 100 m straight overhead, in open space: in sight, beyond the pistol.
+  foe.pos = add(bot.pos, scale(bot.up, 100));
+  foe.groundId = null;
+  assert.ok(canSee(w, bot, foe), "in sight");
+  for (let i = 0; i < 2 / TICK; i++) {
+    look(w, bot, brain);
+    const aim = shootAt(w, bot, foe, brain, TICK);
+    assert.equal(aim.fire, false, `fired at ${(i * TICK).toFixed(2)} s`);
+    bot.forward = norm(projectOnPlane(bot.forward, bot.up));
+    Object.assign(bot, { pitch: Math.min(1.55, bot.pitch + aim.pitchDelta) }); // as if it turned to look
+    w.t += TICK;
+  }
 });

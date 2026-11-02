@@ -8,6 +8,9 @@ import { add, scale, norm } from "../src/sim/vec.js";
 import { snapshot } from "../src/net/protocol.js";
 import { thinkBot } from "../src/sim/bot/brain.js";
 import { canSee } from "../src/sim/bot/senses.js";
+import { flareAt } from "../src/sim/flares.js";
+import { posesAt } from "../src/sim/system.js";
+import { sub } from "../src/sim/vec.js";
 
 const { TICK, COLOURS, BOT, WEAPON_ORDER, WEAPONS } = tuning;
 
@@ -160,4 +163,44 @@ test("a respawned bot starts with a clean brain", () => {
   stepWorld(w, {}, TICK);
   const fresh = Object.values(brain.seen).every((s) => s.first > w.t - 2 * TICK);
   assert.ok(fresh, "nothing remembered from the last life");
+});
+
+// A pad-free online world with flares, at time t, and one bot.
+function lone(t) {
+  const w = { ...createWorld(tuning, { solo: false }), pads: [] };
+  for (const pk of tuning.PICKUPS) w.pickups[pk.id] = { readyAt: Infinity };
+  w.t = t;
+  w.poses = w.prevPoses = posesAt(w.system, t);
+  return { w, e: addBot(w) };
+}
+const sunward = (w, body) => norm(sub(w.poses.sun.pos, w.poses[body].pos));
+
+test("a bot on Hot's day side gets into shade before the burn", () => {
+  const f = flareAt(100);
+  const { w, e } = lone(f.warnAt - 1);
+  put(w, e, "hot", sunward(w, "hot"));
+  e.weapons = ["pistol"];
+  while (w.t < f.endAt + TICK) stepWorld(w, {}, TICK);
+  assert.ok(e.alive, "alive");
+  assert.ok(e.health >= tuning.PLAYER.health - 25, `health ${e.health.toFixed(1)}`);
+});
+
+test("a bot never walks into a flare it hasn't heard", () => {
+  const f = flareAt(100);
+  const { w, e } = lone(f.warnAt - 1.5);
+  put(w, e, "hot", sunward(w, "hot"));
+  while (w.t < f.warnAt - TICK) {
+    stepWorld(w, {}, TICK);
+    assert.notEqual(w.brains[e.id].goal?.kind, "shade", `at ${(w.t - f.warnAt).toFixed(2)} s`);
+  }
+});
+
+test("a bot falling from Hot towards the sun saves itself", () => {
+  const { w, e } = lone(10);
+  const toSun = sunward(w, "hot"), hot = w.system.byId.hot;
+  // 6 m up at 8 m/s sunwards: left alone, it is in the sun within 2 s.
+  Object.assign(e, createEntity(e.id, "player", add(w.poses.hot.pos, scale(toSun, hot.radius + 6)), scale(toSun, -1)));
+  e.vel = add(w.poses.hot.vel, scale(toSun, 8));
+  for (let i = 0; i < 10 / TICK; i++) stepWorld(w, {}, TICK);
+  assert.ok(e.alive && !w.events.some((ev) => ev.type === "death"), "alive");
 });

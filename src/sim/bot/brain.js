@@ -7,6 +7,7 @@ import { add, sub, scale, dist, norm, cross, len, projectOnPlane } from "../vec.
 import { look, seenAt, sightOf } from "./senses.js";
 import { shootAt, pickWeapon } from "./aim.js";
 import { lookToward, moveToward, headingTo } from "./control.js";
+import { shadePoint, flareHeard, inReach, dangerAhead, rescue } from "./survive.js";
 
 // seen: who it has had in sight (senses.js); phase: where its aim's drift starts, its own for each bot;
 // rand: its own dice. target: who it fights or hunts; goal: { kind, body, point } where it is going.
@@ -16,7 +17,7 @@ export function createBrain(id) {
 }
 
 // Everything a life learns; a respawn starts it again.
-const fresh = () => ({ seen: {}, target: null, goal: null, nextThink: 0, side: 1, nextSide: 0, last: NO_INPUT, at: -Infinity });
+const fresh = () => ({ seen: {}, target: null, goal: null, danger: null, nextThink: 0, side: 1, nextSide: 0, last: NO_INPUT, at: -Infinity });
 
 export function thinkBot(world, e, brain, dt) {
   const { BOT, TICK } = world.tuning;
@@ -27,17 +28,23 @@ export function thinkBot(world, e, brain, dt) {
   if (world.t >= brain.nextThink) {
     brain.nextThink = world.t + BOT.think;
     decide(world, e, brain);
+    brain.danger = dangerAhead(world, e);
   }
-  const foe = brain.target ? world.entities[brain.target] : null;
-  const inSight = foe && foe.alive && sightOf(world, e, foe);
+  const heard = flareHeard(world);
   let input = { ...NO_INPUT };
-  if (inSight) {
-    Object.assign(input, shootAt(world, e, foe, brain, dt));
-    input.move = fightMove(world, e, foe, brain);
-  } else {
-    const point = brain.goal?.point;
-    if (point) {
-      const way = headingTo(world, e, point);
+  // Falling into the sun or out of the system, or caught in the air by a flare: get to a body first.
+  if (!e.groundId && (brain.danger || (heard && inReach(world, e)))) input = { ...input, ...rescue(world, e, dt) };
+  else {
+    // A heard flare sends it to its body's night side, still fighting on the way and once there.
+    const shade = heard && inReach(world, e) ? shadePoint(world, e) : null;
+    if (shade) brain.goal = { kind: "shade", body: e.groundId, point: shade };
+    const foe = brain.target ? world.entities[brain.target] : null;
+    const inSight = foe && foe.alive && sightOf(world, e, foe);
+    const way = brain.goal?.point && (!shade || dist(e.pos, shade) > BOT.shaded) ? headingTo(world, e, brain.goal.point) : null;
+    if (inSight) {
+      Object.assign(input, shootAt(world, e, foe, brain, dt));
+      input.move = shade ? (way ? moveToward(e, way) : [0, 0]) : fightMove(world, e, foe, brain);
+    } else if (way) {
       input.move = moveToward(e, way);
       Object.assign(input, lookToward(e, way, BOT.turn * dt));
     }

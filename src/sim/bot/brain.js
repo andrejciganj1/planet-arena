@@ -3,13 +3,14 @@
 // to go) are made every BOT.think s; looking, running and shooting every tick.
 import { NO_INPUT, hitCentre } from "../entity.js";
 import { hashRand } from "../weapons.js";
-import { add, sub, scale, dist, norm, cross, len, projectOnPlane } from "../vec.js";
+import { add, sub, scale, dist, dot, norm, cross, len, projectOnPlane } from "../vec.js";
 import { look, seenAt, sightOf } from "./senses.js";
 import { shootAt, pickWeapon } from "./aim.js";
 import { lookToward, moveToward, headingTo } from "./control.js";
 import { shadePoint, flareHeard, inReach, dangerAhead, rescue } from "./survive.js";
 import { route, routeMove, hopPolicy, airPolicy } from "./travel.js";
 import { padPos } from "../pads.js";
+import { pickupPos, pickupReady, wouldTake } from "../pickups.js";
 
 // seen: who it has had in sight (senses.js); phase: where its aim's drift starts, its own for each bot;
 // rand: its own dice. target: who it fights or hunts; goal: { kind, body, point } where it is going; route:
@@ -82,10 +83,11 @@ export function thinkBot(world, e, brain, dt) {
   return input;
 }
 
-// Who to fight: the nearest foe in sight, else the freshest one it remembers, chased to where it was; with
-// nobody, it roams its body.
+// Who to fight: the nearest foe in sight, unless it is hurt and health is close by; else something useful
+// close by; else the freshest foe it remembers, chased to where it was; with nobody, it roams.
 function decide(world, e, brain) {
   const { BOT } = world.tuning;
+  const gear = pickupNear(world, e);
   let best = null, bestD = Infinity, recent = null;
   for (const [id, s] of Object.entries(brain.seen)) {
     const o = world.entities[id];
@@ -94,6 +96,11 @@ function decide(world, e, brain) {
       const d = dist(e.pos, o.pos);
       if (d < bestD) (best = id), (bestD = d);
     } else if (world.t - s.last <= BOT.memory && (!recent || s.last > brain.seen[recent].last)) recent = id;
+  }
+  if (gear && (!best || (e.health < BOT.low && gear.kind === "health"))) {
+    brain.target = best;
+    brain.goal = { kind: "pickup", body: gear.body, point: pickupPos(world, gear, world.poses) };
+    return;
   }
   if (best) {
     const o = world.entities[best];
@@ -114,6 +121,23 @@ function decide(world, e, brain) {
   }
   brain.target = null;
   roam(world, e, brain);
+}
+
+// The nearest ready pickup on e's body that would help it, within BOT.detour along the surface; health first
+// when it is hurt (under BOT.low).
+function pickupNear(world, e) {
+  const { BOT, PICKUPS } = world.tuning;
+  if (!e.groundId) return null;
+  const c = world.poses[e.groundId].pos, r = world.system.byId[e.groundId].radius;
+  let best = null, bestD = Infinity;
+  for (const pk of PICKUPS) {
+    if (pk.body !== e.groundId || !pickupReady(world, pk) || !wouldTake(world, e, pk)) continue;
+    const at = pickupPos(world, pk, world.poses);
+    const along = r * Math.acos(Math.min(1, Math.max(-1, dot(norm(sub(e.pos, c)), norm(sub(at, c))))));
+    const d = along - (e.health < BOT.low && pk.kind === "health" ? BOT.detour : 0);
+    if (along <= BOT.detour && d < bestD) (best = pk), (bestD = d);
+  }
+  return best;
 }
 
 // With nobody about: a random spot on a random body of SPAWN_BODIES (where people spawn), for BOT.roam s

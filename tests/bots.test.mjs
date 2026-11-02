@@ -4,7 +4,7 @@ import * as tuning from "../src/tuning.js";
 import { createWorld, stepWorld, addPlayer, removePlayer, addBot } from "../src/sim/world.js";
 import { explode } from "../src/sim/weapons.js";
 import { hitCentre, createEntity, standOn } from "../src/sim/entity.js";
-import { add, scale, norm } from "../src/sim/vec.js";
+import { add, scale, norm, anyPerpendicular } from "../src/sim/vec.js";
 import { snapshot } from "../src/net/protocol.js";
 import { thinkBot } from "../src/sim/bot/brain.js";
 import { canSee } from "../src/sim/bot/senses.js";
@@ -203,4 +203,42 @@ test("a bot falling from Hot towards the sun saves itself", () => {
   e.vel = add(w.poses.hot.vel, scale(toSun, 8));
   for (let i = 0; i < 10 / TICK; i++) stepWorld(w, {}, TICK);
   assert.ok(e.alive && !w.events.some((ev) => ev.type === "death"), "alive");
+});
+
+// A bot about 8 m from pickup `id` on its body, with only that pickup (and `also`) ready.
+function nearPickup(id, also = []) {
+  const w = arena(), pk = tuning.PICKUPS.find((p) => p.id === id);
+  for (const k of [id, ...also]) delete w.pickups[k];
+  const e = put(w, addBot(w), pk.body, add(pk.dir, scale(anyPerpendicular(pk.dir), 0.8)));
+  e.weapons = ["pistol"];
+  e.ammo = {};
+  return { w, e, pk };
+}
+const runFor = (w, secs, until = () => false) => {
+  for (let i = 0; i < secs / TICK; i++) {
+    stepWorld(w, {}, TICK);
+    w.events = [];
+    if (until()) return true;
+  }
+  return false;
+};
+
+test("a bot with the pistol only takes a weapon on its body", () => {
+  const { w, e } = nearPickup("mid-minigun");
+  assert.ok(runFor(w, 10, () => e.weapons.includes("minigun")), "it took the minigun");
+});
+
+test("a hurt bot goes for health", () => {
+  const { w, e } = nearPickup("mid-health");
+  e.health = 30;
+  assert.ok(runFor(w, 10, () => e.health > 30), "it healed");
+});
+
+test("a bot walks past a pickup it can't use", () => {
+  const { w, e } = nearPickup("mid-health");
+  runFor(w, 5, () => {
+    assert.notEqual(w.brains[e.id].goal?.kind, "pickup");
+    return false;
+  });
+  assert.equal(e.health, tuning.PLAYER.health);
 });

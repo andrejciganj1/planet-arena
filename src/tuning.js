@@ -138,7 +138,9 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // ahead (pads on bots' bodies only); hop: range, m of gap between surfaces it tries a jump across, predict, s
 // it flies the stand-in; step, how much nearer the goal (a share of the distance) a body must be to be worth
 // a stop on the way; wait, m from a pad it circles waiting for a window; close, m/s it boosts towards a body
-// it flies to while closing slower; flight, s after which it gives up on a flight's plan.
+// it flies to while closing slower; flight, s after which it gives up on a flight's plan. detour: m along the
+// surface it goes for a pickup that would help it; low: health under which a health pickup comes before a
+// fight.
 export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
   react: 0.35, turn: 5, wobble: 0.5, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.75, fireCone: 0.06,
@@ -147,7 +149,7 @@ export const BOT = {
   prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
   think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
   replan: 0.5, cueAge: 0.6, cueEvery: 0.4, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
-  close: 6, flight: 20,
+  close: 6, flight: 20, detour: 25, low: 40,
 };
 
 // One per player slot; index 0 is the solo player's.

@@ -36,11 +36,11 @@ export const hitCentre = (e) => add(e.pos, scale(e.up, PLAYER.radius));
 // The two spheres shots test, body first: [centre, radius] each, built from the feet and up.
 export const hitSpheres = (pos, up) => [PLAYER.hit.body, PLAYER.hit.head].map((s) => [add(pos, scale(up, s.at)), s.r]);
 
-// First f along a to b where the segment meets either sphere, or null.
-export function segmentHitsPlayer(a, b, pos, up) {
+// First f along a to b where the segment meets either sphere grown by `margin` m, or null.
+export function segmentHitsPlayer(a, b, pos, up, margin = 0) {
   let best = null;
   for (const [c, r] of hitSpheres(pos, up)) {
-    const f = segmentHitsSphere(a, b, c, r);
+    const f = segmentHitsSphere(a, b, c, r + margin);
     if (f !== null && (best === null || f < best)) best = f;
   }
   return best;

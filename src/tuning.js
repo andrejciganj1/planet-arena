@@ -106,7 +106,9 @@ export const WEAPON_ORDER = ["pistol", "shotgun", "rocket", "minigun", "sniper",
 export const PISTOL = WEAPONS.pistol;
 export const ROCKET = WEAPONS.rocket;
 
-export const SHOT = { ownerGrace: 0.1 }; // s a projectile can't hit its own shooter
+// ownerGrace: s a projectile can't hit its own shooter; margin: m beyond a player's hit spheres a shot still
+// hits them, so a near miss on a slim, dodging figure counts (the owner's choice; it helps bots as much).
+export const SHOT = { ownerGrace: 0.1, margin: 0.2 };
 
 export const PLAYER_BODY = "mid"; // where the player starts and respawns
 

@@ -249,11 +249,27 @@ test("the railgun hits instantly along a straight line", () => {
   const eye = add(p.pos, scale(p.up, PLAYER.eye)), dir = viewDir(p);
   const beam = w.events.find((e) => e.type === "beam");
   assert.ok(beam && dist(beam.from, eye) < 1e-9, "beam from the eye");
-  // The beam ends on the view line, at the target's hit sphere.
+  // The beam ends on the view line, at the target's hit sphere and the shot margin.
   const off = sub(beam.to, eye), along = dot(off, dir);
   // Off the line by nothing; along it, at the target's near side (its up turns a little in the tick).
-  assert.ok(len(sub(off, scale(dir, along))) < 1e-6 && Math.abs(along - (60 - PLAYER.hit.body.r)) < 0.1, JSON.stringify(beam.to));
+  const near = 60 - PLAYER.hit.body.r - tuning.SHOT.margin;
+  assert.ok(len(sub(off, scale(dir, along))) < 1e-6 && Math.abs(along - near) < 0.1, JSON.stringify(beam.to));
   assert.equal(w.projectiles.length, 0);
+});
+
+test("a shot that passes within SHOT.margin of a hit sphere still hits; farther off, it misses", () => {
+  for (const weapon of ["railgun", "pistol"]) {
+    for (const [off, hits] of [[0.1, true], [0.3, false]]) {
+      const { w, d, place } = range(10, weapon);
+      // Beside the body sphere, level with its centre; the head sphere is well clear of the line either way.
+      const hold = () => (place(), (d.pos = add(d.pos, [0, 0, PLAYER.hit.body.r + off])));
+      hold();
+      stepWorld(w, { player: { ...NO_INPUT, fire: true } }, TICK);
+      for (let i = 0; i < 20; i++) hold(), stepWorld(w, {}, TICK);
+      assert.equal(damageTo(w, "target") > 0, hits, `${weapon}, ${off} m beyond the sphere`);
+    }
+  }
+  assert.ok(tuning.SHOT.margin > 0.1 && tuning.SHOT.margin < 0.3, "the cases above bracket the margin");
 });
 
 test("the beam event carries its owner and the burn event its position", () => {
@@ -366,8 +382,8 @@ test("a shot at the head hits: 1.6 m up, where today's sphere misses", () => {
   }
 });
 
-test("a shot just over the helmet misses", () => {
-  const { w, p } = level("railgun", 1.85);
+test("a shot just over the helmet and the shot margin misses", () => {
+  const { w, p } = level("railgun", PLAYER.hit.head.at + PLAYER.hit.head.r + tuning.SHOT.margin + 0.05);
   fire(w, p);
   assert.ok(!w.events.some((e) => e.type === "hit"));
 });

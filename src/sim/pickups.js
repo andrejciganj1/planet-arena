@@ -9,36 +9,48 @@ export function pickupPos(world, pickup, poses) {
 
 export const pickupReady = (world, pickup) => world.t >= (world.pickups[pickup.id]?.readyAt ?? 0);
 
+// Whether pk would help e: what standing on it does (take), asked without taking it, so a bot can tell.
+export function wouldTake(world, e, pk) {
+  const { BOOST, PLAYER, PICKUP, WEAPONS } = world.tuning;
+  const ammo = pk.weapon && WEAPONS[pk.weapon].ammo;
+  switch (pk.kind) {
+    case "health":
+      return e.health < PLAYER.health;
+    case "fuel":
+      return e.fuel < BOOST.fuel * PICKUP.fuelMax;
+    case "weapon":
+      return !e.weapons.includes(pk.weapon) || (e.ammo[pk.weapon] || 0) < ammo.max;
+    case "ammo":
+      return (e.ammo[pk.weapon] || 0) < ammo.max;
+  }
+  return false;
+}
+
 // Applies the pickup to e if it helps; returns whether it did.
 function take(world, e, pk) {
+  if (!wouldTake(world, e, pk)) return false;
   const { PICKUP, BOOST, PLAYER, WEAPONS } = world.tuning;
   const ammo = pk.weapon && WEAPONS[pk.weapon].ammo;
   const add = (n) => (e.ammo[pk.weapon] = Math.min(ammo.max, (e.ammo[pk.weapon] || 0) + n));
   switch (pk.kind) {
     case "health":
-      if (e.health >= PLAYER.health) return false;
       e.health = Math.min(PLAYER.health, e.health + PICKUP.health);
-      return true;
+      break;
     case "fuel":
-      if (e.fuel >= BOOST.fuel * PICKUP.fuelMax) return false;
       e.fuel = BOOST.fuel * PICKUP.fuelMax;
-      return true;
+      break;
     case "weapon":
-      if (e.weapons.includes(pk.weapon)) {
-        if ((e.ammo[pk.weapon] || 0) >= ammo.max) return false;
-        add(ammo.pickup);
-        return true;
+      if (!e.weapons.includes(pk.weapon)) {
+        e.weapons.push(pk.weapon);
+        e.weapon = pk.weapon; // a new weapon goes straight into your hand
       }
-      e.weapons.push(pk.weapon);
       add(ammo.pickup);
-      e.weapon = pk.weapon; // a new weapon goes straight into your hand
-      return true;
+      break;
     case "ammo":
-      if ((e.ammo[pk.weapon] || 0) >= ammo.max) return false;
       add(ammo.box);
-      return true;
+      break;
   }
-  return false;
+  return true;
 }
 
 export function stepPickups(world) {

@@ -7,10 +7,11 @@ test("scoreRows: most kills first, fewer deaths breaks ties", () => {
     a: { name: "Zed", kills: 2, deaths: 1 },
     b: { name: "Ana", kills: 3, deaths: 5 },
     c: { name: "Cy", kills: 2, deaths: 0 },
-    d: { name: "Bo", kills: 2, deaths: 1 },
+    d: { name: "Bo", kills: 2, deaths: 1, bot: true },
   });
   assert.deepEqual(rows.map((r) => r.id), ["b", "c", "d", "a"]); // 3 kills; 2 kills with 0 deaths; then name
-  assert.deepEqual(rows[0], { id: "b", name: "Ana", kills: 3, deaths: 5 });
+  assert.deepEqual(rows[0], { id: "b", name: "Ana", kills: 3, deaths: 5, bot: false });
+  assert.equal(rows[2].bot, true);
 });
 
 test("feedText names killer and victim with a mark per cause", () => {
@@ -20,7 +21,6 @@ test("feedText names killer and victim with a mark per cause", () => {
   assert.equal(feedText(death("damage", "a"), players), "Ana ✹ Ben");
   assert.equal(feedText(death("void", "a"), players), "Ana ⋯ Ben");
   assert.equal(feedText(death("sun", null), players), "Ben");
-  assert.equal(feedText({ ...death("damage", null), id: "dummy" }, players), "Dummy");
 });
 
 test("arcAngle points the arc at the shooter: right is +PI/2, behind-left is near -PI/2 .. -PI", () => {

@@ -36,21 +36,23 @@ export function touchPads(world, e) {
   }
 }
 
-// Launches a stand-in from the pad at time t and flies it with no input on the future poses.
-// landsOn: the first other body it stands on, or null for the sun, the void, home or a timeout.
-export function predictLaunch(world, pad, t) {
+// Launches a stand-in from the pad at time t and flies it with no input on the future poses for `horizon` s,
+// one tick per step of the generator, so the work can be spread over ticks. Returns { landsOn, path }:
+// landsOn, the first other body it stands on, or null for the sun, the void, home or a timeout.
+export function* flyLaunch(world, pad, t, horizon = world.tuning.PAD_CUE.predict) {
   const { TICK, PAD_CUE, PLAYER, VOID_RADIUS } = world.tuning;
   const sim = { tuning: world.tuning, system: world.system, t, poses: posesAt(world.system, t), events: [] };
   sim.prevPoses = sim.poses;
   const body = world.system.byId[pad.body];
   const at = padPos(sim, pad, sim.poses);
-  const e = createEntity("cue", "dummy", at, surfaceInfo(body, sim.poses[pad.body], at).normal);
+  const e = createEntity("cue", "cue", at, surfaceInfo(body, sim.poses[pad.body], at).normal);
   standOn(e, pad.body);
   launch(sim, e, pad);
   const sun = world.system.sun;
   const path = [[...e.pos]];
-  const steps = Math.round(PAD_CUE.predict / TICK);
+  const steps = Math.round(horizon / TICK);
   for (let i = 1; i <= steps; i++) {
+    yield;
     sim.prevPoses = sim.poses;
     sim.t += TICK;
     sim.poses = posesAt(world.system, sim.t);
@@ -70,14 +72,53 @@ export function predictLaunch(world, pad, t) {
   return { landsOn: null, path };
 }
 
-// One pad per tick at most, the stalest first, once its cue is PAD_CUE.refresh old: the predictions
-// spread over ticks instead of all landing in one frame.
+// The whole flight at once.
+export function predictLaunch(world, pad, t, horizon) {
+  const fly = flyLaunch(world, pad, t, horizon);
+  for (;;) {
+    const r = fly.next();
+    if (r.done) return r.value;
+  }
+}
+
+// One pad per tick at most, the stalest first, once its cue is PAD_CUE.refresh old: the predictions spread
+// over ticks instead of all landing in one frame.
 export function refreshCues(world) {
+  const stale = stalest(world, world.pads, world.tuning.PAD_CUE.refresh);
+  if (stale) world.cues[stale.id] = { ...predictLaunch(world, stale, world.t), at: world.t };
+}
+
+function stalest(world, pads, every) {
   let stale = null, oldest = -1;
-  for (const pad of world.pads) {
+  for (const pad of pads) {
     const cue = world.cues[pad.id];
     const age = cue ? world.t - cue.at : Infinity;
-    if (age >= world.tuning.PAD_CUE.refresh && age > oldest) (stale = pad), (oldest = age);
+    if (age >= every && age > oldest) (stale = pad), (oldest = age);
   }
-  if (stale) world.cues[stale.id] = { ...predictLaunch(world, stale, world.t), at: world.t };
+  return stale;
+}
+
+// A server draws no cues, but its bots read them: only the pads on bodies a bot stands on, each every
+// BOT.cueEvery s, one flight at a time and BOT.cueSteps ticks of it per server tick, so no tick stalls on
+// a long flight. A cue is stamped with the moment it flew from, so its age counts the time it took.
+export function refreshBotCues(world) {
+  const { BOT } = world.tuning;
+  if (!world.botCue) {
+    const bodies = new Set();
+    for (const id of Object.keys(world.brains)) {
+      const e = world.entities[id];
+      if (e?.alive && e.groundId) bodies.add(e.groundId);
+    }
+    const pad = stalest(world, world.pads.filter((p) => bodies.has(p.body)), BOT.cueEvery);
+    if (!pad) return;
+    world.botCue = { pad, at: world.t, fly: flyLaunch(world, pad, world.t, BOT.predict) };
+  }
+  const { pad, at, fly } = world.botCue;
+  for (let k = 0; k < BOT.cueSteps; k++) {
+    const r = fly.next();
+    if (!r.done) continue;
+    world.cues[pad.id] = { ...r.value, at };
+    world.botCue = null;
+    return;
+  }
 }

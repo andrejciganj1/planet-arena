@@ -55,6 +55,9 @@ function under(world, e, F) {
   return { id, shade: dot(normal, sub(sun, e.groundId ? e.pos : point)) <= 0 };
 }
 
+// True when e's own body's night side shades it (the slope rule alone; another body's shadow can pass).
+export const nightOf = (world, e, F = world.tuning.FLARE) => under(world, e, F).shade;
+
 // Health/s a burn would take from e where it is ({ pos, up, groundId } is enough), whatever the phase. The
 // world may be one at another moment ({ system, poses, tuning }).
 export function exposure(world, e, F = world.tuning.FLARE) {
@@ -63,9 +66,9 @@ export function exposure(world, e, F = world.tuning.FLARE) {
   return flareReach(world, hitCentre(e), F, near.id);
 }
 
-// Health/s the flare takes from e now: players and the dummy, alive, in its light, during a burn.
+// Health/s the flare takes from e now: players (bots too), alive, in its light, during a burn.
 export function burnRate(world, e, F = world.tuning.FLARE) {
-  if (!e.alive || (e.kind !== "player" && e.kind !== "dummy") || flareAt(world.t, F).phase !== "burn") return 0;
+  if (!e.alive || e.kind !== "player" || flareAt(world.t, F).phase !== "burn") return 0;
   return exposure(world, e, F);
 }
 

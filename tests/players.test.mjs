@@ -39,16 +39,14 @@ const intoSun = (w, e) => {
 const deaths = (w) => w.events.filter((x) => x.type === "death");
 const lastDeath = (w) => deaths(w).at(-1);
 
-test("an online world starts empty; one player gets the dummy, a second sends it away, it comes back when one is left", () => {
+test("an online world without fill starts empty and has only its people", () => {
   const w = online();
   assert.deepEqual(Object.keys(w.entities), []);
   assert.equal(w.noCues, true);
   addPlayer(w, "a", { name: "A", colour: COLOURS[1] });
-  assert.ok(w.entities.dummy);
   addPlayer(w, "b", { name: "B", colour: COLOURS[2] });
-  assert.equal(w.entities.dummy, undefined);
   removePlayer(w, "b");
-  assert.ok(w.entities.dummy);
+  assert.deepEqual(Object.keys(w.entities), ["a"]);
   assert.deepEqual(w.scores, { a: { kills: 0, deaths: 0 } });
   assert.deepEqual(w.players, { a: { name: "A", colour: COLOURS[1] } });
 });
@@ -147,20 +145,6 @@ test("your own rocket: a death for you, a kill for nobody, no point lost", () =>
   assert.equal(lastDeath(w).by, null);
   assert.deepEqual(w.scores.b, { kills: 0, deaths: 1 });
   assert.deepEqual(w.scores.a, { kills: 0, deaths: 0 });
-});
-
-test("dummy kills don't count", () => {
-  const w = online();
-  const a = addPlayer(w, "a", { name: "A", colour: COLOURS[1] });
-  float(w, a, [0, 300, 40]);
-  const d = w.entities.dummy;
-  float(w, d, FAR);
-  explode(w, add(hitCentre(d), [1, 0, 0]), "a");
-  intoSun(w, d);
-  run(w, TICK);
-  assert.equal(lastDeath(w).id, "dummy");
-  assert.equal(lastDeath(w).by, "a");
-  assert.deepEqual(w.scores, { a: { kills: 0, deaths: 0 } });
 });
 
 test("credit to a player who has left goes to nobody", () => {

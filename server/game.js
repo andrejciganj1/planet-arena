@@ -47,7 +47,7 @@ export function createGame(tuning, { token = () => randomUUID() } = {}) {
       return { ...welcome(conn, join(conn, holder[1].id, msg.token, nonce)), replaced: holder[0] };
     }
     if (conns.size >= NET.maxPlayers) return { type: "full" };
-    world ||= createWorld(tuning, { solo: false });
+    world ||= createWorld(tuning, { solo: false, fill: tuning.BOT.fill });
     const back = typeof msg.token === "string" && !holder ? away.get(msg.token) : null;
     if (back) {
       away.delete(msg.token);

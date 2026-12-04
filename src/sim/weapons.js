@@ -66,7 +66,7 @@ function rail(world, e, eye, dir, spec, id, lag) {
   let hit = segmentHit(system, poses, eye, end);
   for (const o of Object.values(world.entities)) {
     if (!o.alive || o === e) continue;
-    const s = seenPose(world, o, lag), f = segmentHitsPlayer(eye, end, s.pos, s.up);
+    const s = seenPose(world, o, lag), f = segmentHitsPlayer(eye, end, s.pos, s.up, world.tuning.SHOT.margin);
     if (f !== null && (!hit || f < hit.f)) hit = { entity: o, f };
   }
   for (const rock of world.asteroids || []) {
@@ -147,7 +147,7 @@ export function stepProjectiles(world, dt) {
     let hit = segmentHit(system, poses, p.pos, next);
     for (const e of Object.values(world.entities)) {
       if (!e.alive || (e.id === p.owner && p.age < SHOT.ownerGrace)) continue;
-      const s = e.id === p.owner ? e : seenPose(world, e, p.lag), f = segmentHitsPlayer(p.pos, next, s.pos, s.up);
+      const s = e.id === p.owner ? e : seenPose(world, e, p.lag), f = segmentHitsPlayer(p.pos, next, s.pos, s.up, SHOT.margin);
       if (f !== null && (!hit || f < hit.f)) hit = { entity: e, f, point: add(p.pos, scale(sub(next, p.pos), f)) };
     }
     // Any shot stops at a rock, where the shooter saw it.

@@ -106,9 +106,9 @@ export const WEAPON_ORDER = ["pistol", "shotgun", "rocket", "minigun", "sniper",
 export const PISTOL = WEAPONS.pistol;
 export const ROCKET = WEAPONS.rocket;
 
-export const SHOT = { ownerGrace: 0.1 }; // s a projectile can't hit its own shooter
-
-export const DUMMY = { health: 100, respawn: 3, body: "tiny" };
+// ownerGrace: s a projectile can't hit its own shooter; margin: m beyond a player's hit spheres a shot still
+// hits them, so a near miss on a slim, dodging figure counts (the owner's choice; it helps bots as much).
+export const SHOT = { ownerGrace: 0.1, margin: 0.2 };
 
 export const PLAYER_BODY = "mid"; // where the player starts and respawns
 
@@ -124,6 +124,44 @@ export const KILL = { standing: 1 };
 // within full m of the sun's centre, falling linearly to nothing at reach m: Hot and Tiny full, Mid less.
 // hover: m above a body within which its night side still shelters you (a hop, a push, a low boost).
 export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade: 3, rate: 25, full: 80, reach: 150, hover: 4 };
+
+// Bots (sim/bot/): fill, how many players bots make a match up to (people take their places); names, theirs,
+// invented, given in order to whoever needs one. How a person aims, the fair-fight numbers to tune after a
+// playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
+// m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's
+// motion it leads; fireCone, rad off its aim it still fires; sight, m it makes a player out; memory, s it
+// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order; beyond
+// all of them it holds its fire (and never fires a rocket within its splash and rocketMargin m). think: s
+// between choices of who to fight and where to go; roam: s it heads for one spot when nobody is about;
+// strafe: s range between flips of its side to side; keep: m it tries to stay between in a fight (and within
+// the weapon's band); lookahead: s of its own flight it judges ahead for the sun or the void; hookCone: rad
+// off a body it still throws the hook at; shaded: m from its body's night point that counts as sheltered.
+// Travel (bot/travel.js): replan, s between choices of route; cueAge, s a pad cue is trusted for; cueEvery, s
+// between a server's refreshes of one pad's cue (pads on bots' bodies only), cueSteps, ticks of its flight
+// worked out per server tick, predict, s it flies ahead; hop: range, m of gap between surfaces it tries a
+// jump across, predict, s it flies the stand-in; step, how much nearer the goal (a share of the distance) a
+// body must be to be worth a stop on the way; wait, m from a pad it circles waiting for a window; close, m/s
+// it boosts towards a body it flies to while closing slower; flight, s after which it gives up on a flight's
+// plan (longer than a pad cue looks ahead); drift, s in the air with no plan before it heads for the nearest
+// body; reach: how many hook ranges off a body it still makes for it when falling into danger, rather than
+// burning away from the danger. detour: m along the surface it goes for a pickup that would help it; low:
+// health under which a health pickup comes before a fight. padClear: m beyond a pad's touch it keeps from
+// pads it doesn't mean to take, and lands from any; kick and landAway: thrown by a pad unasked, s it burns
+// level away from it and m from it it lands, never hooking; patience: s it waits by a pad for a window before
+// giving that goal up for giveUp s. arrive: m from a spot it counts as there; judgeStep: s steps of its look
+// ahead at a flight; burnCone: rad off away-from-danger it must face before burning; waitBand: m either side
+// of its waiting circle it lets itself drift.
+export const BOT = {
+  fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
+  react: 0.7, turn: 3, wobble: 1.2, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.4, fireCone: 0.06,
+  sight: 300, memory: 30,
+  bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 60] },
+  prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
+  think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
+  replan: 0.5, cueAge: 0.8, cueEvery: 0.4, cueSteps: 150, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
+  close: 6, flight: 30, drift: 3, reach: 1.5, detour: 25, low: 40, padClear: 1.5, patience: 12, giveUp: 30, kick: 1, landAway: 8, rocketMargin: 2, arrive: 2,
+  judgeStep: 0.05, burnCone: 0.5, waitBand: 1,
+};
 
 // One per player slot; index 0 is the solo player's.
 export const COLOURS = [0xffd23f, 0xe8505b, 0x4fb0e8, 0x6fd36b, 0xb06fe8, 0xff8a3d, 0x3fd9c4, 0xf08bc8];
@@ -180,8 +218,8 @@ export const FEEDBACK = { vignetteFade: 0.4, vignetteMax: 0.7, full: 50, arcFade
 // only), its colours (darkest or main first; see the kind's paint function for each one's role), glow (lava,
 // the island's lights), rim (the haze round its lit edge from afar) and feature (the island, the great
 // storm). Quick to change after a look: colours here, shapes in planets.js.
-// alien (look/aliens.js, the model from tools/blender/alien.py): suit, the suit colour for everyone; dummy, the
-// dummy's skin and trim; trim, how bright the suit's trim glows in the player's colour (what shows a figure on
+// alien (look/aliens.js, the model from tools/blender/alien.py): suit, the suit colour for everyone; plain, the
+// stand-in figure's colour until the model loads; trim, how bright the suit's trim glows in the player's colour (what shows a figure on
 // a night side); rim, the bubble's glow at its edge in the same colour; sun, the sunlight on figures as a share
 // of the scene's sun light (figures use the same light as pickups, too strong for a white suit); hold, the
 // gun's size in the hand against the model's own. pose (look/alienpose.js), radians unless noted: steps,
@@ -243,7 +281,7 @@ export const LOOK = {
     spin: { speed: 30, for: 0.3 },
   },
   alien: {
-    suit: 0xe8ebf0, dummy: 0x8a8e94, trim: 0.9, rim: 0.8, sun: 0.45, hold: 1.6,
+    suit: 0xe8ebf0, plain: 0x8a8e94, trim: 0.9, rim: 0.8, sun: 0.45, hold: 1.6,
     pose: {
       steps: 2.6, swing: 0.6, armSwing: 0.35, head: 0.5, aim: [-1.3, 0.7], support: -0.35, reach: 0.4,
       lean: { walk: 0.08, jump: -0.08, fall: 0.1, boost: 0.11 },

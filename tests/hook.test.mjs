@@ -12,12 +12,10 @@ import { skipTo } from "./helpers.mjs";
 const { TICK, HOOK, PLAYER } = tuning;
 const HOLD = { player: { ...NO_INPUT, hook: true } };
 
-// A pad-free world at t with the dummy out of the way.
+// A pad-free world at t.
 function world(t = 0) {
   const w = { ...createWorld(tuning), pads: [] };
   skipTo(w, t);
-  w.entities.dummy.alive = false;
-  w.entities.dummy.respawnAt = Infinity;
   return w;
 }
 // The player floating with its eye at `eye`, looking along `dir`, moving at world velocity `vel`.
@@ -135,7 +133,7 @@ test("a rocket blast doesn't break the rope, and dying drops it", () => {
   const w = world(), g = w.poses.giant.pos, r = w.system.byId.giant.radius;
   const p = float(w, add(g, [0, r + 20, 0]), [0, -1, 0], w.poses.giant.vel);
   hold(w, p);
-  explode(w, add(hitCentre(p), [1, 0, 0]), "dummy");
+  explode(w, add(hitCentre(p), [1, 0, 0]), "someone");
   stepWorld(w, HOLD, TICK);
   assert.ok(p.hook, "still hooked");
   p.health = 0;

@@ -8,7 +8,7 @@ import { weaponModels, weaponSet, swapMaterials, muzzleFlash, showFlash, spinGun
 import { flashShown } from "./gunpose.js";
 import { haloMap, fadingCone } from "./common.js";
 
-export const DUMMY_COLOUR = LOOK.alien.dummy;
+export const PLAIN_COLOUR = LOOK.alien.plain;
 export const ALIEN_ASSETS = [{ name: "alien", url: "assets/models/alien.glb" }];
 
 // The name and health bar over a head: a canvas drawn again only when what it shows changes. The depth
@@ -48,7 +48,7 @@ export function tagSprite() {
 // The stand-in: a body sphere and a head sphere with a face on the head's forward side.
 function simpleFigure() {
   const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: DUMMY_COLOUR });
+  const mat = new THREE.MeshLambertMaterial({ color: PLAIN_COLOUR });
   for (const { at, r } of [PLAYER.hit.body, PLAYER.hit.head]) {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat);
     ball.position.y = at;

@@ -1,11 +1,11 @@
-// Draws the simulation with three.js: the bodies, pads with their cue, the dummy and other
-// players, shots and blasts, and the weapon in view. It only reads the world; drawing happens between the
-// last two ticks (alpha) so motion stays smooth on screens faster than the 60 Hz simulation. What each
-// thing looks like lives in look/ (sky, sun, planets, aliens, weapons, props); this file keeps the scene,
-// camera, lights and the frame, and moves the pieces to where the world says they are.
+// Draws the simulation with three.js: the bodies, pads with their cue, the players, shots and blasts, and
+// the weapon in view. It only reads the world; drawing happens between the last two ticks (alpha) so motion
+// stays smooth on screens faster than the 60 Hz simulation. What each thing looks like lives in look/ (sky,
+// sun, planets, aliens, weapons, props); this file keeps the scene, camera, lights and the frame, and moves
+// the pieces to where the world says they are.
 import * as THREE from "three";
 import { tumble, trailPush, trailFade, rockHeat } from "./rocklook.js";
-import { PLAYER, DUMMY, PAD_CUE, TICK, PICKUPS, WEAPONS, FEEDBACK, ROCK_LOOK, LOOK, ASTEROID, COLOURS } from "../tuning.js";
+import { PLAYER, PAD_CUE, TICK, PICKUPS, WEAPONS, FEEDBACK, ROCK_LOOK, LOOK, ASTEROID, COLOURS } from "../tuning.js";
 import { padPos } from "../sim/pads.js";
 import { pickupReady } from "../sim/pickups.js";
 import { posesAt } from "../sim/system.js";
@@ -19,7 +19,7 @@ import { flareView } from "./look/flarepose.js";
 import { thirdCamera, aimPoint } from "./look/camerapose.js";
 import { sphereMesh, planetLooks, orbitLines } from "./look/planets.js";
 import { blobUnder, sphereShadow } from "./look/shadow.js";
-import { DUMMY_COLOUR, ALIEN_ASSETS, figureMesh, dressFigure, armFigure, styleFigure, alienMaterial, jetAt, viewArm } from "./look/aliens.js";
+import { PLAIN_COLOUR, ALIEN_ASSETS, figureMesh, dressFigure, armFigure, styleFigure, alienMaterial, jetAt, viewArm } from "./look/aliens.js";
 import { createPoser } from "./look/alienpose.js";
 import { WEAPON_ASSETS, weaponModels, weaponSet, swapMaterials, muzzleFlash, showFlash, spinGun, shotLooks } from "./look/weapons.js";
 import { createGunWatch, viewGun, flashShown } from "./look/gunpose.js";
@@ -393,14 +393,14 @@ export function createRenderer(world, canvas, fixedView = null, selfId = "player
         if (guns && m.userData.alien && !m.userData.alien.armed) armFigure(m, guns);
         const who = world.players[id];
         m.userData.tag.visible = shown.tags && d !== p;
-        m.userData.tag.userData.show(who ? who.name : "Dummy", d.health / (d.kind === "dummy" ? DUMMY.health : PLAYER.health), now >= flashAt[id] && now - flashAt[id] < FEEDBACK.flash);
+        m.userData.tag.userData.show(who ? who.name : "", d.health / PLAYER.health, now >= flashAt[id] && now - flashAt[id] < FEEDBACK.flash);
         const { pos, up } = d === p ? mine() : between(d, alpha);
         const fwd = norm(rotateFromTo(d.forward, d.up, up)), right = cross(fwd, up);
         m.matrix.makeBasis(v3(right), v3(up), v3(scale(fwd, -1))).setPosition(v3(pos));
         const head = add(pos, scale(up, PLAYER.hit.head.at));
         let lit = 1;
         for (const k of blockers) lit *= sphereShadow(head, poses.sun, sunRadius, k.pos, k.radius);
-        const colour = who ? who.colour : DUMMY_COLOUR;
+        const colour = who ? who.colour : PLAIN_COLOUR;
         styleFigure(m, colour, poser.frame(d, now, dt), d.weapon, lit, watch.frame(d, now), d.shots, dt, poser.boosting(d));
         const jet = jetAt(m);
         if (jet) trailPush(exhaust(id, colour), jet, world.t, LOOK.alien.jet.trail);

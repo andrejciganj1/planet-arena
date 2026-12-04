@@ -14,12 +14,12 @@ const NAMES = { pistol: "Pistol", shotgun: "Shotgun", rocket: "Rocket launcher",
 const DEATHS = { sun: "Into the sun!", void: "Lost in the void", damage: "Blown up", flare: "Burned by the flare" };
 
 const MARKS = { sun: "☀", damage: "✹", void: "⋯", flare: "☀" };
-const nameOf = (players, id) => players[id]?.name ?? (id === "dummy" ? "Dummy" : id);
+const nameOf = (players, id) => players[id]?.name ?? id;
 
 // Score table rows, best first: most kills, then fewer deaths, then name. players: { id: { name, kills, deaths } }.
 export function scoreRows(players) {
   return Object.entries(players)
-    .map(([id, p]) => ({ id, name: p.name, kills: p.kills, deaths: p.deaths }))
+    .map(([id, p]) => ({ id, name: p.name, kills: p.kills, deaths: p.deaths, bot: !!p.bot }))
     .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
@@ -129,7 +129,7 @@ export function createHud(root, online = false) {
         lines.push({ at: now, node: line });
         while (lines.length > FEEDBACK.feedMax) lines.shift().node.remove();
         const mine = ev.by === selfId && ev.id !== selfId;
-        if (mine || (ev.id === "dummy" && ev.cause === "sun")) say(ev.cause === "sun" ? "Sun kill!" : "Kill!", now);
+        if (mine) say(ev.cause === "sun" ? "Sun kill!" : "Kill!", now);
         else if (ev.id === selfId) say(DEATHS[ev.cause] + (ev.by && ev.by !== ev.id ? ` (by ${nameOf(players, ev.by)})` : ""), now);
       }
     },
@@ -160,18 +160,21 @@ export function createHud(root, online = false) {
       }
       for (const l of expire(lines, now, FEEDBACK.feedFor)) l.node.remove();
       const mine = world.scores[selfId];
-      score.style.display = online && p && mine ? "" : "none";
-      if (online && mine) score.textContent = `Kills ${mine.kills} · Deaths ${mine.deaths}`;
+      // Solo shows it only with bots to score against.
+      const scoring = online || Object.keys(world.players).length > 1;
+      score.style.display = scoring && p && mine ? "" : "none";
+      if (scoring && mine) score.textContent = `Kills ${mine.kills} · Deaths ${mine.deaths}`;
       board.style.display = boardOn ? "" : "none";
       if (boardOn) {
         const all = {};
-        for (const [id, pl] of Object.entries(world.players)) if (!pl.away) all[id] = { name: pl.name, ...(world.scores[id] || { kills: 0, deaths: 0 }) };
+        for (const [id, pl] of Object.entries(world.players)) if (!pl.away) all[id] = { name: pl.name, bot: pl.bot, ...(world.scores[id] || { kills: 0, deaths: 0 }) };
         board.replaceChildren();
         const head = el(board, "row head");
         for (const t of ["Player", "Kills", "Deaths"]) el(head, "cell").textContent = t;
         for (const r of scoreRows(all)) {
           const row = el(board, r.id === selfId ? "row me" : "row");
           for (const t of [r.name, r.kills, r.deaths]) el(row, "cell").textContent = t;
+          if (r.bot) el(row.firstChild, "bot").textContent = "BOT";
         }
       }
       const banner = sun?.banner;

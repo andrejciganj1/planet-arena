@@ -10,11 +10,9 @@ import { dist } from "../src/sim/vec.js";
 
 const { TICK, PICKUP, PICKUPS, BOOST, PLAYER, WEAPONS, WEAPON_ORDER, BODIES } = tuning;
 
-// A pad-free world with the dummy out of the way.
+// A pad-free world.
 function world() {
   const w = { ...createWorld(tuning), pads: [] };
-  w.entities.dummy.alive = false;
-  w.entities.dummy.respawnAt = Infinity;
   return w;
 }
 const find = (pred) => PICKUPS.find(pred);
@@ -127,11 +125,3 @@ test("a taken pickup comes back after its respawn time, not before", () => {
   assert.ok(pickupReady(w, pk));
 });
 
-test("the dummy never takes pickups", () => {
-  const w = { ...createWorld(tuning), pads: [] }, d = w.entities.dummy, pk = find((x) => x.kind === "health");
-  d.health = 10;
-  onto(w, d, pk);
-  stepWorld(w, {}, TICK);
-  assert.ok(!took(w, pk) && pickupReady(w, pk));
-  assert.equal(d.health, 10);
-});

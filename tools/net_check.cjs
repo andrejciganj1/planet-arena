@@ -1,5 +1,6 @@
 // Two-browser check: two pages join the same server, each types a name and plays. Prints OK when both
-// views hold two players, neither has a page error, and each view's clock keeps real time.
+// views hold two people and two bots (filling to 4), neither has a page error, and each view's clock keeps
+// real time.
 // Needs both servers up (python3 -I tools/serve.py 8100, node server/server.js).
 // Usage: NODE_PATH=... node tools/net_check.cjs "http://localhost:8100/?server=ws://localhost:8787&debug" [shots dir]
 const { chromium } = require("playwright");
@@ -26,9 +27,10 @@ const SECS = 5;
     return p;
   };
   const pages = [await open("Ana"), await open("Bo")];
+  // [people, bots] each page sees.
   const players = (p) => p.evaluate(() => {
-    const w = window.game.world;
-    return Object.values(w.entities).filter((e) => e.kind === "player").length;
+    const w = window.game.world, ids = Object.keys(w.entities).filter((id) => w.players[id]);
+    return [ids.filter((id) => !w.players[id].bot).length, ids.filter((id) => w.players[id].bot).length];
   });
   await Promise.all(pages.map((p) => p.waitForFunction(() => {
     const w = window.game.world;
@@ -38,9 +40,9 @@ const SECS = 5;
   await pages[0].waitForTimeout(SECS * 1000);
   for (const [i, p] of pages.entries()) {
     const t = await p.evaluate(() => window.game.world.t);
-    const n = await players(p);
-    console.log(`page ${i + 1}: ${n} players, world.t advanced ${(t - t0[i]).toFixed(2)} in ${SECS} s`);
-    if (n !== 2) (bad = true), console.log(`page ${i + 1} should see two players`);
+    const [n, bots] = await players(p);
+    console.log(`page ${i + 1}: ${n} people and ${bots} bots, world.t advanced ${(t - t0[i]).toFixed(2)} in ${SECS} s`);
+    if (n !== 2 || bots !== 2) (bad = true), console.log(`page ${i + 1} should see two people and two bots`);
     if (!(Math.abs(t - t0[i] - SECS) < 0.25 * SECS)) (bad = true), console.log(`page ${i + 1} clock did not keep up`);
     require("fs").mkdirSync(dir, { recursive: true });
     await p.screenshot({ path: require("path").join(dir, `net_${i + 1}.png`) });

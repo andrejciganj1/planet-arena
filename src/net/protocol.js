@@ -5,8 +5,8 @@
 import { WEAPON_ORDER, NET } from "../tuning.js";
 import { NO_INPUT } from "../sim/entity.js";
 
-// Bumped whenever the rules change, so an older page is told to reload (7: a 5 s flare warning).
-export const PROTOCOL = 7;
+// Bumped whenever the rules change, so an older page is told to reload (8: bots).
+export const PROTOCOL = 8;
 
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -73,7 +73,7 @@ export function snapshot(world, { ack, slack, events, away = [] }) {
   const players = {};
   for (const [id, p] of Object.entries(world.players)) {
     const s = world.scores[id] || { kills: 0, deaths: 0 };
-    players[id] = { name: p.name, colour: p.colour, kills: s.kills, deaths: s.deaths };
+    players[id] = { name: p.name, colour: p.colour, kills: s.kills, deaths: s.deaths, ...(p.bot ? { bot: true } : {}) };
   }
   for (const a of away) {
     const s = world.scores[a.id] || { kills: 0, deaths: 0 };

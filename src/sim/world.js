@@ -4,13 +4,14 @@ import { createSystem, posesAt } from "./system.js";
 import { createEntity, standOn, stepEntity, hitCentre, NO_INPUT } from "./entity.js";
 import { sphereContacts } from "./collide.js";
 import { radiusAt, normalAt } from "./shape.js";
-import { padPos, touchPads, refreshCues } from "./pads.js";
+import { padPos, touchPads, refreshCues, refreshBotCues } from "./pads.js";
 import { fire, stepProjectiles } from "./weapons.js";
 import { record } from "./lag.js";
 import { stepPickups } from "./pickups.js";
 import { stepHook } from "./hook.js";
 import { stepAsteroids } from "./asteroids.js";
-import { stepFlare, flareAt, exposure } from "./flares.js";
+import { stepFlare, flareAt, nightOf } from "./flares.js";
+import { createBrain, thinkBot } from "./bot/brain.js";
 import { add, sub, scale, dist } from "./vec.js";
 
 // Spawn candidates: an evenly spread, fixed list of directions (Fibonacci sphere).
@@ -37,8 +38,9 @@ export function spawnGap(world, bodyId, forId = null, safe = flareSafe(world, bo
 }
 
 // Safe through the whole burn, not just now: bodies don't spin, so as one goes round the sun its day and
-// night line sweeps over a spot that stands still. The line moves one way, so a spot dark when the burn starts
-// and when it ends stays dark between.
+// night line sweeps over a spot that stands still. The line moves one way, so a spot on the night side when
+// the burn starts and when it ends stays there between. Only the body's own night counts: another body's
+// shadow can pass over a spot and be gone before the end. Out of the flare's reach is safe too.
 function flareSafe(world, bodyId) {
   const f = flareAt(world.t, world.tuning.FLARE);
   if (f.phase !== "warn" && f.phase !== "burn") return null;
@@ -47,7 +49,11 @@ function flareSafe(world, bodyId) {
     const poses = posesAt(world.system, t);
     return { at: { system: world.system, poses, tuning: world.tuning }, shift: sub(poses[bodyId].pos, c) };
   });
-  return (cand) => moments.every(({ at, shift }) => exposure(at, { pos: add(cand.pos, shift), up: cand.up, groundId: bodyId }) === 0);
+  const { FLARE, PLAYER } = world.tuning;
+  return (cand) => moments.every(({ at, shift }) => {
+    const e = { pos: add(cand.pos, shift), up: cand.up, groundId: bodyId };
+    return nightOf(at, e) || dist(add(e.pos, scale(e.up, PLAYER.radius)), at.poses[world.system.sun.id].pos) >= FLARE.reach;
+  });
 }
 
 function pickSpawn(world, list, forId) {
@@ -80,8 +86,8 @@ export function seeded(seed) {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-// Solo players respawn on PLAYER_BODY and the dummy on its own body. Online players get a random central
-// body, and if someone is too close there, whichever other central body leaves the biggest gap.
+// The solo person respawns on PLAYER_BODY. Everyone else, bots too, gets a random central body, and if
+// someone is too close there, whichever other central body leaves the biggest gap.
 function placeOnline(world, e) {
   const { SPAWN_BODIES, PLAYER } = world.tuning;
   const first = SPAWN_BODIES[Math.floor(world.rand() * SPAWN_BODIES.length)];
@@ -96,8 +102,8 @@ function placeOnline(world, e) {
 }
 
 function spawn(world, e) {
-  const { DUMMY, PLAYER_BODY } = world.tuning;
-  const at = e.kind === "dummy" ? { body: DUMMY.body } : world.solo ? { body: PLAYER_BODY } : null;
+  const { PLAYER_BODY } = world.tuning;
+  const at = world.solo && !world.brains[e.id] ? { body: PLAYER_BODY } : null;
   const { pos, up, body } = at ? { ...spawnPoint(world, at.body, e.id), body: at.body } : placeOnline(world, e);
   world.spawns++;
   // `shots` survives a respawn, like the scores: bullets of the last life may still be flying under those ids.
@@ -105,35 +111,63 @@ function spawn(world, e) {
   standOn(e, body);
 }
 
-// The solo world is the original: a dummy and "player". An online world (the server's) starts empty;
-// addPlayer and removePlayer keep the dummy while exactly one player is in it.
-export function createWorld(tuning, { solo = true } = {}) {
+// The solo world is "player" alone; an online world (the server's) starts empty. Bots make up the numbers
+// to `fill` players (0: none), leaving as people join and coming back as they leave.
+export function createWorld(tuning, { solo = true, fill = 0 } = {}) {
   const system = createSystem(tuning.BODIES);
   const poses = posesAt(system, 0);
   const world = {
     tuning, system, t: 0, tick: 0, poses, prevPoses: poses, entities: {}, projectiles: [], explosions: [], beams: [],
     pads: tuning.PADS, cues: {}, events: [], history: [], spawns: 0, rand: seeded(1), pickups: {}, asteroids: [], rocksLaunched: 0,
     solo, players: {}, scores: {}, noCues: !solo, // the server has no use for pad cues
+    fill, brains: {}, bots: 0, // bots: how many have ever joined, for their ids
   };
   if (solo) {
-    for (const [id, kind] of [["dummy", "dummy"], ["player", "player"]]) {
-      world.entities[id] = createEntity(id, kind, [0, 0, 0], [0, 1, 0]);
-      spawn(world, world.entities[id]);
-    }
+    world.entities.player = createEntity("player", "player", [0, 0, 0], [0, 1, 0]);
+    spawn(world, world.entities.player);
     world.players.player = { name: "You", colour: tuning.COLOURS[0] };
     world.scores.player = { kills: 0, deaths: 0 };
   }
+  botRule(world);
   return world;
 }
 
-// The dummy is there to shoot at while you are alone: exactly one player means a dummy.
-function dummyRule(world) {
-  if (world.solo) return;
-  const n = Object.keys(world.players).length;
-  if (n === 1 && !world.entities.dummy) {
-    world.entities.dummy = createEntity("dummy", "dummy", [0, 0, 0], [0, 1, 0]);
-    spawn(world, world.entities.dummy);
-  } else if (n !== 1) delete world.entities.dummy;
+// A new bot, named and coloured after no one in the game. Its id is never reused, so a shot the last
+// one left flying can't be taken for the new one's.
+export function addBot(world) {
+  const { BOT, COLOURS } = world.tuning;
+  const taken = Object.values(world.players);
+  const name = BOT.names.find((n) => !taken.some((p) => p.name === n)) ?? `Bot ${world.bots + 1}`;
+  // From the end of the list, so people keep the colours they would have had without bots.
+  const colour = [...COLOURS].reverse().find((c) => !taken.some((p) => p.colour === c)) ?? COLOURS[world.bots % COLOURS.length];
+  const id = `b${++world.bots}`;
+  world.entities[id] = createEntity(id, "player", [0, 0, 0], [0, 1, 0]);
+  world.players[id] = { name, colour, bot: true };
+  world.scores[id] = { kills: 0, deaths: 0 };
+  world.brains[id] = createBrain(id);
+  spawn(world, world.entities[id]);
+  return world.entities[id];
+}
+
+function removeBot(world, id) {
+  delete world.entities[id];
+  delete world.players[id];
+  delete world.scores[id];
+  delete world.brains[id];
+}
+
+// People plus bots make `fill`; the last bot added is the first to go. A bot wearing a newcomer's name gives it up.
+function botRule(world) {
+  const bots = Object.keys(world.brains);
+  const people = Object.keys(world.players).length - bots.length;
+  for (let n = bots.length; n > Math.max(0, world.fill - people); n--) removeBot(world, bots[n - 1]);
+  for (let n = bots.length; n < world.fill - people; n++) addBot(world);
+  for (const id of Object.keys(world.brains)) {
+    const p = world.players[id];
+    if (!Object.entries(world.players).some(([other, q]) => other !== id && q.name === p.name)) continue;
+    const taken = Object.values(world.players).map((q) => q.name);
+    p.name = world.tuning.BOT.names.find((n) => !taken.includes(n)) ?? `Bot ${id.slice(1)}`;
+  }
 }
 
 // A reconnecting player's score is put back before addPlayer, so it is only started when missing.
@@ -143,7 +177,7 @@ export function addPlayer(world, id, { name, colour }) {
   world.players[id] = { name, colour };
   world.scores[id] ||= { kills: 0, deaths: 0 };
   spawn(world, e);
-  dummyRule(world);
+  botRule(world);
   return e;
 }
 
@@ -151,7 +185,7 @@ export function removePlayer(world, id, { keepScore = false } = {}) {
   delete world.entities[id];
   delete world.players[id];
   if (!keepScore) delete world.scores[id];
-  dummyRule(world);
+  botRule(world);
 }
 
 // Who gets the kill for e's death: the last player who hurt it, if they are still in the game.
@@ -162,10 +196,10 @@ function die(world, e, cause) {
   e.alive = false;
   e.hook = null;
   e.hookShot = null;
-  e.respawnAt = world.t + (e.kind === "dummy" ? world.tuning.DUMMY.respawn : world.tuning.PLAYER.respawn);
+  e.respawnAt = world.t + world.tuning.PLAYER.respawn;
   world.events.push({ type: "death", id: e.id, cause, by, pos });
-  // Dummy kills and deaths don't count; neither does a kill on yourself.
-  if (e.kind === "player" && world.scores[e.id]) {
+  // A kill on yourself doesn't count.
+  if (world.scores[e.id]) {
     world.scores[e.id].deaths++;
     if (by && by !== e.id) world.scores[by].kills++;
   }
@@ -198,13 +232,16 @@ export function stepWorld(world, inputs, dt) {
   const entities = Object.values(world.entities);
   for (const e of entities) {
     if (!e.alive) continue;
-    stepPlayer(world, e, inputs[e.id] || NO_INPUT, dt);
+    // A bot's input comes from its brain, unless a caller (a test) hands one in.
+    const brain = world.brains?.[e.id];
+    stepPlayer(world, e, inputs[e.id] || (brain ? thinkBot(world, e, brain, dt) : NO_INPUT), dt);
   }
   stepPickups(world);
   stepProjectiles(world, dt);
   stepAsteroids(world, dt);
   stepFlare(world, dt);
   if (!world.noCues) refreshCues(world);
+  else if (world.brains && Object.keys(world.brains).length) refreshBotCues(world);
 
   const sun = world.system.sun;
   const { KILL } = world.tuning;

@@ -1,16 +1,16 @@
-// Look check: screenshots of a fixed list of views with the match clock standing still (?at), so two runs
-// can be compared pixel for pixel. Views are worked out from the world itself: each planet from afar and
-// standing on its day and night side, a moon and a comet from afar, the sun, the sky, and the dummy on a night
-// side seen from 30 m (the tiny planet; the heavy desert and the ocean from inside their shadows, where the
-// planet hides the whole sun so no glow brightens the screen). In the last two the dummy must stand out from
-// the ground behind it, its name tag hidden: the mean brightness of its pixels and of the same pixels without
-// it (the ground) differ by at least NIGHT_CONTRAST of full scale, over at least SEEN_SHARE of its outline
-// (its two hit spheres projected), so a few stray pixels can't pass. That holds for the grey dummy and for
-// the dummy drawn in every player colour (COLOURS). The alien close up by day and night (grey, and as a blue
-// player) and in third person walking, boosting and on the hook, to look at. Each weapon in first person, at
-// rest and firing (a shot every frame, so the kick and the flash show), one firing on a night side, and in an
-// alien's hand firing, seen from the side. The props (propViews): pickups, pads, the belt, a flying rock and a
-// comet's tails. Sums the bytes of every file under assets/ the page fetched.
+// Look check: screenshots of a fixed list of views with the match clock standing still (?at), so two runs can
+// be compared pixel for pixel. Views are worked out from the world itself: each planet from afar and standing
+// on its day and night side, a moon and a comet from afar, the sun, the sky, and the dummy (a bot posed
+// there, ?bots=1) on a night side seen from 30 m (the tiny planet; the heavy desert and the ocean from inside
+// their shadows, where the planet hides the whole sun so no glow brightens the screen). In the last two the
+// dummy must stand out from the ground behind it, its name tag hidden: the mean brightness of its pixels and
+// of the same pixels without it (the ground) differ by at least NIGHT_CONTRAST of full scale, over at least
+// SEEN_SHARE of its outline (its two hit spheres projected), so a few stray pixels can't pass. That holds for
+// the grey dummy and for the dummy drawn in every player colour (COLOURS). The alien close up by day and
+// night (grey, and as a blue player) and in third person walking, boosting and on the hook, to look at. Each
+// weapon in first person, at rest and firing (a shot every frame, so the kick and the flash show), one firing
+// on a night side, and in an alien's hand firing, seen from the side. The props (propViews): pickups, pads,
+// the belt, a flying rock and a comet's tails. Sums the bytes of every file under assets/ the page fetched.
 // Performance, on a 2x screen with a 960x540 window (so the top level draws 1080p): in one view, each quality
 // level held for 5 s: the average frame time, the work per frame (from the frame's start until the GPU has
 // finished it, so it shows the cost under the 60 fps cap) and the draw calls and triangles; a warning when
@@ -245,6 +245,7 @@ const contrastIn = (p, a, b, discs) => p.evaluate(async ({ a, b, discs }) => {
 function pageUrl(base, view) {
   const u = new URL(base);
   u.searchParams.set("debug", "");
+  u.searchParams.set("bots", "1"); // one bot poses as "the dummy"; the clock stands still, so it never moves
   u.searchParams.set("at", String(view?.at ?? AT));
   if (view?.eye) u.searchParams.set("view", [...view.eye, ...view.target].map((x) => x.toFixed(3)).join(","));
   return u.toString();
@@ -328,10 +329,11 @@ const frames = (p, n) => p.evaluate((n) => new Promise((done) => {
     await open(view);
     if (view.dummy) {
       await p.evaluate((d) => {
-        const e = window.game.world.entities.dummy;
+        const e = window.game.world.entities.b1;
         Object.assign(e, { pos: d.pos, up: d.up, forward: d.forward, prev: null, alive: true }, d.state || {});
-        // Drawn as a player of that colour (the colour is all the figure takes from it).
-        if (d.as) window.game.world.players.dummy = { name: "Alien", colour: d.as };
+        // Drawn as a player of that colour (the colour is all the figure takes from it); with none, plain grey.
+        if (d.as) window.game.world.players.b1 = { name: "Alien", colour: d.as };
+        else delete window.game.world.players.b1;
         if (d.boost) {
           const burn = () => ((e.fuel = e.fuel > 0.1 ? e.fuel - 0.01 : 1.5), requestAnimationFrame(burn));
           burn();
@@ -379,14 +381,14 @@ const frames = (p, n) => p.evaluate((n) => new Promise((done) => {
       // The dummy again in each player colour (it is drawn as a player of that colour).
       const coloured = [];
       for (const colour of world.colours) {
-        await p.evaluate((c) => (window.game.world.players.dummy = { name: "Alien", colour: c }), colour);
+        await p.evaluate((c) => (window.game.world.players.b1 = { name: "Alien", colour: c }), colour);
         await frames(p, 5);
         const hex = colour.toString(16).padStart(6, "0");
         coloured.push({ hex, png: await p.screenshot({ path: path.join(out, `${view.name}-${hex}.png`) }) });
       }
-      await p.evaluate(() => delete window.game.world.players.dummy);
+      await p.evaluate(() => delete window.game.world.players.b1);
       // The same view without the dummy: what is left in its place is the ground behind it.
-      await p.evaluate(() => (window.game.world.entities.dummy.alive = false));
+      await p.evaluate(() => (window.game.world.entities.b1.alive = false));
       await frames(p, 5);
       const without = await p.screenshot({ path: path.join(out, `${view.name}-empty.png`) });
       const discs = dummyDiscs(view, world.hit);

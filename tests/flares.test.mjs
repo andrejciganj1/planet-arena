@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as tuning from "../src/tuning.js";
 import { flareAt, burnRate, exposure } from "../src/sim/flares.js";
-import { createWorld, stepWorld, spawnGap } from "../src/sim/world.js";
+import { createWorld, stepWorld, spawnGap, addPlayer } from "../src/sim/world.js";
 import { explode } from "../src/sim/weapons.js";
 import { createEntity, standOn } from "../src/sim/entity.js";
 import { posesAt } from "../src/sim/system.js";
@@ -85,6 +85,12 @@ function stand(world, id, body, dir) {
   return e;
 }
 const towardSun = (world, body) => norm(sub(sunPos(world), world.poses[body].pos));
+// An online world whose only spawn body is the tiny planet, the most exposed one, with "other" in it.
+function tinyWorld() {
+  const world = createWorld({ ...tuning, SPAWN_BODIES: ["tiny"] }, { solo: false });
+  addPlayer(world, "other", { name: "Other", colour: tuning.COLOURS[1] });
+  return world;
+}
 
 test("the burn falls off with distance: full to 80 m, nothing past 150 m", () => {
   const world = createWorld(tuning);
@@ -168,14 +174,15 @@ test("nothing burns outside the burn", () => {
   until(f.endAt + FLARE.fade);
 });
 
-test("the dummy burns; a cosmetic world burns nobody", () => {
+test("everyone in the light burns; a cosmetic world burns nobody", () => {
   const world = createWorld(tuning);
+  world.entities.other = createEntity("other", "player", [0, 0, 0], [0, 1, 0]);
   const f = flareAt(0);
   at(world, f.burnAt + 0.1);
-  const d = stand(world, "dummy", "tiny", towardSun(world, "tiny"));
+  const d = stand(world, "other", "tiny", towardSun(world, "tiny"));
   const p = stand(world, "player", "hot", towardSun(world, "hot"));
   for (let i = 0; i < 30; i++) stepWorld(world, {}, TICK);
-  assert.ok(d.health < tuning.DUMMY.health, `dummy ${d.health}`);
+  assert.ok(d.health < tuning.PLAYER.health, `other ${d.health}`);
   assert.ok(p.health < tuning.PLAYER.health, `player ${p.health}`);
   const look = createWorld(tuning);
   look.cosmetic = true;
@@ -207,25 +214,23 @@ test("a flare death credits the last hitter as falling into the sun does", () =>
 });
 
 test("a respawn during a warning or a burn lands out of the flare's reach", () => {
-  const world = createWorld(tuning);
+  // The solo player on its own body, and an online player on the tiny planet.
+  const worlds = [[createWorld(tuning), "player", tuning.PLAYER_BODY], [tinyWorld(), "other", "tiny"]];
   const { respawn } = tuning.PLAYER;
   let checked = 0;
   for (let t = 0; checked < 10; ) {
     const f = flareAt(t);
     // One death whose respawn falls in the warning, one in the burn.
     for (const dieAt of [f.warnAt + 1, f.burnAt]) {
-      at(world, dieAt);
-      for (const id of ["player", "dummy"]) world.entities[id].health = 0;
-      world.events = [];
-      while (world.t < dieAt + respawn + 1) stepWorld(world, {}, TICK);
-      const back = world.events.filter((ev) => ev.type === "respawn").map((ev) => ev.id);
-      assert.deepEqual(back.sort(), ["dummy", "player"]);
-      for (const id of ["player", "dummy"]) {
-        const e = world.entities[id];
-        assert.equal(exposure(world, e), 0, `${id} respawned in the flare's light at ${world.t.toFixed(1)}`);
+      for (const [world, id, body] of worlds) {
+        at(world, dieAt);
+        world.entities[id].health = 0;
+        world.events = [];
+        while (world.t < dieAt + respawn + 1) stepWorld(world, {}, TICK);
+        assert.deepEqual(world.events.filter((ev) => ev.type === "respawn").map((ev) => ev.id), [id]);
+        assert.equal(exposure(world, world.entities[id]), 0, `${id} respawned in the flare's light at ${world.t.toFixed(1)}`);
+        assert.equal(world.entities[id].groundId, body);
       }
-      assert.equal(world.entities.player.groundId, tuning.PLAYER_BODY);
-      assert.equal(world.entities.dummy.groundId, tuning.DUMMY.body);
       checked += 2;
     }
     t = f.endAt + FLARE.fade + 1;
@@ -266,16 +271,16 @@ test("just off the ground on the night side is still shelter: a hop or a push do
 });
 
 test("a respawn during a warning stays out of the flare's reach through the whole burn", () => {
-  const world = createWorld(tuning);
-  const { respawn } = tuning.DUMMY;
+  const world = tinyWorld();
+  const { respawn } = tuning.PLAYER;
   for (let t = 0, n = 0; n < 30; n++) {
     const f = flareAt(t);
     for (const early of [0.2, 3, 6]) {
       at(world, f.warnAt + early - respawn);
-      const d = world.entities.dummy;
+      const d = world.entities.other;
       d.health = 0;
       while (world.t < f.endAt + TICK) stepWorld(world, {}, TICK);
-      assert.ok(d.alive && d.health === tuning.DUMMY.health, `flare ${f.k}: dummy back ${early} s into the warning has ${d.health.toFixed(1)}`);
+      assert.ok(d.alive && d.health === tuning.PLAYER.health, `flare ${f.k}: back ${early} s into the warning with ${d.health.toFixed(1)}`);
     }
     t = f.endAt + FLARE.fade + 1;
   }
@@ -287,7 +292,7 @@ test("a rocket kill in a burn is a rocket kill", () => {
   at(world, f.burnAt + 1);
   const e = stand(world, "player", "hot", towardSun(world, "hot"));
   e.health = 5;
-  explode(world, e.pos, "dummy");
+  explode(world, e.pos, "someone");
   world.events = [];
   stepWorld(world, {}, TICK);
   assert.equal(world.events.find((ev) => ev.type === "death" && ev.id === "player")?.cause, "damage");

@@ -40,7 +40,11 @@ const OVERVIEW = [0, 260, 380, 0, 0, 0];
 // hold: a quality level to draw at all the time (for measuring each one), instead of the automatic step.
 export function createRenderer(world, canvas, fixedView = null, selfId = "player", { noSky = false, hold = null } = {}) {
   const self = typeof selfId === "function" ? selfId : () => selfId;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // Reversed depth keeps depth precise from a hand's length out to the far planets, so a pad on the ground or
+  // a moon in front of a ring doesn't flicker at range. Where the GPU lacks EXT_clip_control three draws as before.
+  // The frame stays 8-bit (three's default) on purpose: the glows, fire and smoke are tuned for blending that
+  // clips at 1 after each layer. In half floats (outputBufferType) they stack past it and wash out white.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, reversedDepthBuffer: true });
   // The quality step's level sets the pixel ratio and which effects run; it starts at the top.
   const levels = LOOK.quality.res.length, pixelRatio = (l) => levelRatio(window.devicePixelRatio, l, LOOK.quality);
   const quality = createQuality({ levels, ...LOOK.quality });
@@ -64,7 +68,7 @@ export function createRenderer(world, canvas, fixedView = null, selfId = "player
   // (or if one never does) it draws its simple shape.
   const assets = loadAssets([...ALIEN_ASSETS, ...WEAPON_ASSETS, ...PROP_ASSETS], { loaders: threeLoaders() });
 
-  // three.js r160 lights are physically based (diffuse divided by pi), hence the large numbers. The night
+  // three.js lights are physically based (diffuse divided by pi), hence the large numbers. The night
   // side of a planet must stay readable.
   scene.add(new THREE.AmbientLight(0xa3acd0, 0.45));
   const sunLight = new THREE.PointLight(0xfff1d6, LOOK.sun.light, 0, 0);
@@ -303,8 +307,11 @@ export function createRenderer(world, canvas, fixedView = null, selfId = "player
         camera.lookAt(v3(add(at, dir)));
         if (third) {
           camera.updateMatrixWorld();
-          const s = v3(aimPoint(world, p, eye, dir)).project(camera), r = canvas.getBoundingClientRect();
-          aim = s.z < 1 ? { x: ((s.x + 1) / 2) * r.width, y: ((1 - s.y) / 2) * r.height } : null;
+          // In front of the camera is judged in view space: the projected z runs one way with the reversed depth
+          // buffer and the other where a GPU falls back to the usual one.
+          const mark = v3(aimPoint(world, p, eye, dir)), ahead = mark.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
+          const s = mark.project(camera), r = canvas.getBoundingClientRect();
+          aim = ahead ? { x: ((s.x + 1) / 2) * r.width, y: ((1 - s.y) / 2) * r.height } : null;
         }
       }
       // Figures are lit by the sun only where no body hides it from their head, as the ground is; the gun in

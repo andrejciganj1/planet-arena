@@ -67,10 +67,13 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<!-- three r187 ships no minified build; jsDelivr minifies on request. The module imports its core as
+     ./three.core.js, so that URL is mapped to the minified core too (half the download). -->
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 } }
 </script>
 <script type="module" src="src/client/main.js"></script>

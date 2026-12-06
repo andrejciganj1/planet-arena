@@ -33,7 +33,7 @@ A physics arena shooter across a small solar system, in the browser. Spec:
 ## Constraints
 
 - Desktop browser from a link, no install; keyboard and mouse.
-- Plain ES modules, three@0.160.0 from the import map in `index.html`; no bundler, no npm dependencies in
+- Plain ES modules, three@0.187.0 from the import map in `index.html`; no bundler, no npm dependencies in
   the page. The server in `server/` may use `ws`. Local checks may use Playwright through `npx`.
 - Every gameplay number lives in `src/tuning.js`. When a property test fails, change the numbers, never
   the test's property.

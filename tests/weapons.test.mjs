@@ -182,9 +182,10 @@ test("fire honours the cooldown, and the weapon input switches weapons", () => {
   assert.ok(Math.abs(len(sub(r.vel, w.poses.mid.vel)) - ROCKET.speed) < 0.5);
 });
 
-test("you start with the pistol only, and a key for a weapon you don't hold does nothing", () => {
+test("you start with the pistol in hand and the blade carried, and a key for a weapon you don't hold does nothing", () => {
   const w = padless(), p = w.entities.player;
-  assert.deepEqual(p.weapons, ["pistol"]);
+  assert.deepEqual(p.weapons, ["pistol", "blade"]);
+  assert.equal(p.weapon, "pistol");
   stepWorld(w, { player: { ...NO_INPUT, weapon: "rocket" } }, TICK);
   assert.equal(p.weapon, "pistol");
 });
@@ -212,7 +213,7 @@ test("the pistol never runs out", () => {
   assert.equal(p.ammo.pistol, undefined);
 });
 
-test("respawning gives the pistol only", () => {
+test("respawning gives the pistol and the blade only", () => {
   const w = padless(), p = w.entities.player;
   arm(p, "rocket");
   arm(p, "shotgun", 8);
@@ -220,7 +221,7 @@ test("respawning gives the pistol only", () => {
   p.groundId = null;
   run(w, PLAYER.respawn + 0.5);
   assert.ok(p.alive);
-  assert.deepEqual(p.weapons, ["pistol"]);
+  assert.deepEqual(p.weapons, ["pistol", "blade"]);
   assert.deepEqual(p.ammo, {});
   assert.equal(p.weapon, "pistol");
 });
@@ -396,4 +397,124 @@ test("a blast is measured to the nearer sphere", () => {
   explode(w, at, "player");
   const dmg = PLAYER.health - e.health;
   assert.ok(Math.abs(dmg - ROCKET.damage * (1 - 1.0 / ROCKET.splash)) < 1e-9, `${dmg}`);
+});
+
+// The energy blade. The gap is from the swinger's eye to the nearest surface of the target's hit spheres.
+const BLADE = tuning.WEAPONS.blade;
+const eyeOf = (e) => add(e.pos, scale(e.up, PLAYER.eye));
+const gap = (from, e) => Math.min(...hitSpheres(e.pos, e.up).map(([c, r]) => dist(from, c) - r));
+// dir turned by `deg` degrees about up.
+const turned = (dir, up, deg) => { const a = (deg * Math.PI) / 180; return add(scale(dir, Math.cos(a)), scale(cross(up, dir), Math.sin(a))); };
+// The target's body sphere centre put at `at`, still and upright, in range()'s open space.
+const standAt = (d, at) => Object.assign(d, { pos: sub(at, [0, PLAYER.hit.body.at, 0]), vel: [0, 0, 0], up: [0, 1, 0] });
+
+test("a swing hits someone 2 m in front for 30 and shoves them away", () => {
+  const w = padless(), mid = w.system.byId.mid;
+  park(w, "target");
+  const p = put(w, "player", "mid", [0, 1, 0]);
+  const d = put(w, "target", "mid", norm(add([0, 1, 0], scale(p.forward, 2.2 / mid.radius))));
+  p.weapon = "blade";
+  assert.ok(gap(eyeOf(p), d) > 1.8 && gap(eyeOf(p), d) < BLADE.reach, `${gap(eyeOf(p), d)}`);
+  const away = norm(sub(hitSpheres(d.pos, d.up)[0][0], eyeOf(p)));
+  w.events.length = 0;
+  assert.ok(fire(w, p));
+  assert.equal(d.health, PLAYER.health - 30);
+  assert.deepEqual(w.events.filter((e) => e.type === "hit").map(({ id, by, damage, weapon }) => ({ id, by, damage, weapon })),
+    [{ id: "target", by: "player", damage: 30, weapon: "blade" }]);
+  assert.equal(d.groundId, null);
+  assert.ok(dot(sub(d.vel, w.poses.mid.vel), away) > 0.5, "shoved away from the swinger");
+  assert.equal(p.health, PLAYER.health);
+});
+
+test("a swing misses someone 3 m off, and someone 2 m away but 80 degrees to the side", () => {
+  const far = range(3.5, "blade");
+  assert.ok(gap(far.eye, far.d) > 2.9);
+  fire(far.w, far.p);
+  assert.equal(damageTo(far.w, "target"), 0);
+  const side = range(2, "blade");
+  standAt(side.d, add(side.eye, scale(turned(side.dir, [0, 1, 0], 80), 2)));
+  fire(side.w, side.p);
+  assert.equal(damageTo(side.w, "target"), 0);
+});
+
+test("a swing reaches someone 50 degrees to the side, and someone 1.5 m above, mid-jump", () => {
+  const side = range(2, "blade");
+  standAt(side.d, add(side.eye, scale(turned(side.dir, [0, 1, 0], 50), 2)));
+  fire(side.w, side.p);
+  assert.equal(damageTo(side.w, "target"), BLADE.damage);
+  const above = range(2, "blade");
+  standAt(above.d, add(above.eye, add(scale(above.dir, 1), [0, 1.5, 0])));
+  fire(above.w, above.p);
+  assert.equal(damageTo(above.w, "target"), BLADE.damage);
+});
+
+test("one swing hits everyone in the arc", () => {
+  const { w, p, d, eye, dir } = range(1.9, "blade");
+  const o = (w.entities.other = createEntity("other", "player", [0, 0, 0], [0, 1, 0]));
+  standAt(o, add(eye, scale(turned(dir, [0, 1, 0], -20), 2.4)));
+  d.health = o.health = PLAYER.health;
+  fire(w, p);
+  assert.equal(d.health, PLAYER.health - BLADE.damage);
+  assert.equal(o.health, PLAYER.health - BLADE.damage);
+});
+
+test("a swing doesn't hit through a body", () => {
+  for (const between of [true, false]) {
+    const { w, p, eye, dir } = range(2.2, "blade");
+    if (between) {
+      // A pebble of a moon between eye and target. fire() alone doesn't move the bodies on.
+      const pebble = { id: "pebble", radius: 0.6 }; // big enough to hide the head too
+      w.system = { ...w.system, bodies: [...w.system.bodies, pebble], byId: { ...w.system.byId, pebble } };
+      w.poses = { ...w.poses, pebble: { pos: add(eye, scale(dir, 1)), vel: [0, 0, 0] } };
+    }
+    fire(w, p);
+    assert.equal(damageTo(w, "target"), between ? 0 : BLADE.damage, between ? "behind the pebble" : "in the open");
+  }
+});
+
+test("a swing never hurts the swinger, a dead player, or an asteroid", () => {
+  const { w, p, d, eye, dir } = range(2, "blade");
+  d.alive = false;
+  const rock = { id: "rock", pos: add(eye, scale(dir, 1.5)), vel: [0, 0, 0] };
+  w.asteroids = [rock];
+  w.events.length = 0;
+  assert.ok(fire(w, p));
+  assert.equal(p.health, PLAYER.health);
+  assert.deepEqual(w.events.filter((e) => e.type === "hit" || e.type === "explode"), []);
+  assert.deepEqual(w.asteroids, [rock]);
+});
+
+test("four swings kill from full health, 0.5 s apart", () => {
+  const { w, d, place } = range(2.2, "blade", { health: PLAYER.health });
+  const at = [];
+  for (let i = 0; i < 1.6 / TICK; i++) {
+    const before = d.health;
+    stepWorld(w, { player: { ...NO_INPUT, fire: true } }, TICK);
+    if (d.health < before) at.push(w.t);
+    if (d.alive) place();
+  }
+  assert.equal(at.length, 4, JSON.stringify(at));
+  assert.ok(!d.alive, "dead after the fourth");
+  assert.ok(at[3] - at[0] >= 3 * BLADE.cooldown - 1e-9, JSON.stringify(at));
+});
+
+test("switching from the pistol to the blade keeps the pistol's cooldown", () => {
+  const { w, p } = range(2.2, "pistol");
+  assert.ok(fire(w, p));
+  p.weapon = "blade";
+  assert.equal(fire(w, p), false);
+  run(w, PISTOL.cooldown - 2 * TICK);
+  assert.equal(fire(w, p), false, "still cooling");
+  run(w, 3 * TICK);
+  assert.equal(fire(w, p), true);
+});
+
+test("a cosmetic world's swing hurts and shoves nobody", () => {
+  const { w, p, d } = range(2, "blade");
+  w.cosmetic = true;
+  w.selfId = "player";
+  const health = d.health, vel = [...d.vel];
+  assert.ok(fire(w, p), "the swing still happens, for its look and sound");
+  assert.equal(d.health, health);
+  assert.deepEqual(d.vel, vel);
 });

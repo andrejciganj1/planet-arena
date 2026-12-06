@@ -61,7 +61,7 @@ test("left mouse fires while held", () => {
   assert.equal(i.take().fire, false);
 });
 
-test("keys 1 to 6 pick weapons in WEAPON_ORDER", () => {
+test("keys 1 to 7 pick weapons in WEAPON_ORDER, 7 the blade", () => {
   const i = createInput();
   WEAPON_ORDER.forEach((w, k) => {
     i.onKey(`Digit${k + 1}`, true);

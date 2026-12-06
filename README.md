@@ -83,7 +83,7 @@ is a server change too: deploy it with `fly deploy --ha=false`.
 | Space | Jump; in the air, hold it to fire the booster (after a jump, let go and press again) |
 | Left mouse | Fire |
 | Right mouse | Hook: hold to throw it (it flies 25 m in half a second; lead a moving target) and pull yourself to the planet, moon or comet it catches; let go to fly on |
-| 1 to 6 / wheel | Pistol, shotgun, rocket launcher, minigun, sniper rifle, railgun (the wheel skips ones you don't hold) |
+| 1 to 7 / wheel | Pistol, shotgun, rocket launcher, minigun, sniper rifle, railgun, energy blade (the wheel skips ones you don't hold) |
 | Shift | Zoom, with the sniper rifle |
 | V | First or third person (over the shoulder; the crosshair shows where your shot lands; the browser remembers) |
 | O | Show or hide the orbit lines (the browser remembers) |
@@ -95,11 +95,13 @@ is a server change too: deploy it with `fly deploy --ha=false`.
   ammo, and the booster's fuel, which refills while you stand on anything. A full booster burn adds 18 m/s,
   more than it takes to leave most planets, so boost with care. Extra fuel from a pickup shows in blue.
 - The crosshair gets a ring when the hook can catch something.
-- You start with the pistol, which never runs out. Pickups float over fixed spots on every planet and
+- You start with the pistol in hand and the energy blade (7) carried; neither runs out. The blade hits
+  anyone within 2.5 m and about 60 degrees of where you look, all of them at once, for 30 (four hits kill),
+  about twice a second. It doesn't block shots. Pickups float over fixed spots on every planet and
   the moons: health (a white case with a red cross), booster fuel (an orange can, fills the tank to double),
   weapons (the gun itself) and ammo (a dark crate striped in the weapon's colour). A taken pickup comes back
   after a while; its spot shows a faint ghost meanwhile. The sniper rifle is on the far planet and the railgun on the hot planet. Dying
-  costs you everything but the pistol.
+  costs you everything but the pistol and the blade.
 - Jump pads are the metal plates with an arrow. Green lights mean a launch right now lands on another body;
   red means it won't. Stand near one to see the predicted path.
 - Bots (marked BOT on the scoreboard, Tab) fill the match up to 4 players: alone you face 3. It is a
@@ -120,7 +122,7 @@ by scripts in the repo or by shaders; nothing is downloaded or bought.
   the game starts at once). The sun's surface, its corona and the glow when you look at it are shaders that
   run every frame. Shapes and colours are in `src/client/look/` (`sky.js`, `sun.js`, `planets.js`), the
   numbers in `LOOK` in `src/tuning.js`.
-- **Models from Blender scripts.** The alien, the six weapons and the props (pickups, pads, rocks) are built
+- **Models from Blender scripts.** The alien, the seven weapons (the blade's hilt; its beam is drawn by the page) and the props (pickups, pads, rocks) are built
   by Python scripts run headless in Blender, from code and fixed seeds, so a rebuild gives the same file:
 
   ```

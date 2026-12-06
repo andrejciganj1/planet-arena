@@ -1,6 +1,7 @@
 // The guns (assets/models/weapons.glb, from tools/blender/weapons.py), their muzzle flashes, and what shots
 // and beams look like. A gun is built with the grip at its origin and the barrel along -z, at its
 // first-person size; userData.muzzle is the barrel's tip and userData.spin the part that turns (the minigun's).
+// The blade's beam is drawn here, from its muzzle on, and userData.paint(colour) gives it the holder's colour.
 import * as THREE from "three";
 import { LOOK, WEAPON_ORDER } from "../../tuning.js";
 
@@ -14,6 +15,29 @@ function withMuzzle(g) {
   g.add(muzzle);
   g.userData = { muzzle, spin: null };
   return g;
+}
+
+// The blade's beam: a bright core in a soft haze, unlit (it is the light), along -z from the muzzle. Its meshes
+// keep their own materials (userData.keep), whatever swapMaterials does to the hilt's.
+let beamGeo = null;
+function addBeam(gun) {
+  const { length, radius, glow, white } = LOOK.weapons.blade;
+  beamGeo ??= [radius, radius * glow[0]].map((r) => new THREE.CapsuleGeometry(r, length, 4, 10));
+  const core = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const haze = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: glow[1], blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const [geo, mat] of [[beamGeo[0], core], [beamGeo[1], haze]]) {
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = -Math.PI / 2; // the capsule's +y along -z
+    m.position.z = -length / 2;
+    m.userData.keep = true;
+    gun.userData.muzzle.add(m);
+  }
+  const toWhite = new THREE.Color(0xffffff);
+  gun.userData.paint = (colour) => {
+    haze.color.setHex(colour);
+    core.color.setHex(colour).lerp(toWhite, white);
+  };
+  return gun;
 }
 
 // The guns until the model loads, or if it never does: boxes and a tube, each in its own colour, lit by it
@@ -43,6 +67,7 @@ export function weaponModels() {
     minigun: gun(WEAPON_COLORS.minigun, [[0.11, 0.11, 0.36, 0, 0.05, -0.12], [0.04, 0.04, 0.2, 0.03, 0.08, -0.38], [0.04, 0.04, 0.2, -0.03, 0.02, -0.38]]),
     sniper: gun(WEAPON_COLORS.sniper, [[0.04, 0.05, 0.6, 0, 0.03, -0.25], [0.05, 0.05, 0.14, 0, 0.09, -0.15]]),
     railgun: gun(WEAPON_COLORS.railgun, [[0.07, 0.07, 0.5, 0, 0.04, -0.2], [0.09, 0.02, 0.4, 0, 0.09, -0.2], [0.09, 0.02, 0.4, 0, -0.01, -0.2]]),
+    blade: addBeam(gun(WEAPON_COLORS.blade, [[0.03, 0.03, 0.22, 0, 0, -0.01]])),
   };
 }
 
@@ -51,7 +76,7 @@ export function swapMaterials(guns, material) {
   const mats = new Map();
   for (const gun of Object.values(guns)) {
     gun.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o.userData.keep) return;
       if (!mats.has(o.material)) mats.set(o.material, material(o.material));
       o.material = mats.get(o.material);
     });
@@ -69,6 +94,7 @@ export function weaponSet(gltf, material = (m) => m) {
     gun.userData = { muzzle: gun.getObjectByName(`${name}_muzzle`), spin: gun.getObjectByName("minigun_spin") };
     guns[name] = gun;
   }
+  addBeam(guns.blade);
   const materials = swapMaterials(guns, (src) => {
     const m = material(src);
     if (src.name.endsWith("_accent")) m.emissiveIntensity = LOOK.weapons.glow;
@@ -132,7 +158,8 @@ export function muzzleFlash() {
 // Places a flash at a gun's muzzle (moving it there if it was on another gun) and shows it, or hides it.
 //   shot: { since, gun } from look/gunpose.js createGunWatch; seed: the shot count
 export function showFlash(flash, gun, show, shot, seed) {
-  if (!show) {
+  // The blade has no muzzle flash, nor anything else without a flash size.
+  if (!show || !LOOK.weapons.flash.size[shot.gun]) {
     flash.visible = false;
     return;
   }

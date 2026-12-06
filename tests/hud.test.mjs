@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreRows, feedText, arcAngle, since, expire } from "../src/client/hud.js";
+import { scoreRows, feedText, arcAngle, since, expire, weaponLabel } from "../src/client/hud.js";
+import { WEAPONS } from "../src/tuning.js";
 
 test("scoreRows: most kills first, fewer deaths breaks ties", () => {
   const rows = scoreRows({
@@ -76,4 +77,10 @@ test("the sun readout gives whole metres and turns orange inside the flare's rea
   assert.deepEqual(sunReadout(w, at(46.4)), { text: "Sun 46 m", near: true });
   assert.deepEqual(sunReadout(w, at(149.6)), { text: "Sun 150 m", near: true });
   assert.deepEqual(sunReadout(w, at(151)), { text: "Sun 151 m", near: false });
+});
+
+test("weaponLabel names the blade with no ammo count, and a gun with its rounds", () => {
+  assert.equal(weaponLabel("blade", {}, WEAPONS), "Energy blade");
+  assert.equal(weaponLabel("pistol", {}, WEAPONS), "Pistol");
+  assert.equal(weaponLabel("shotgun", { shotgun: 8 }, WEAPONS), "Shotgun 8");
 });

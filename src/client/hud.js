@@ -10,7 +10,10 @@ import { sunReadout } from "./look/flarepose.js";
 import { viewDir } from "../sim/entity.js";
 import { add, sub, scale, dot } from "../sim/vec.js";
 
-const NAMES = { pistol: "Pistol", shotgun: "Shotgun", rocket: "Rocket launcher", minigun: "Minigun", sniper: "Sniper rifle", railgun: "Railgun" };
+const NAMES = { pistol: "Pistol", shotgun: "Shotgun", rocket: "Rocket launcher", minigun: "Minigun", sniper: "Sniper rifle", railgun: "Railgun", blade: "Energy blade" };
+
+// The bottom line's weapon: its name, and the rounds left for one that runs out.
+export const weaponLabel = (weapon, ammo, WEAPONS) => NAMES[weapon] + (WEAPONS[weapon].ammo ? ` ${ammo[weapon] || 0}` : "");
 const DEATHS = { sun: "Into the sun!", void: "Lost in the void", damage: "Blown up", flare: "Burned by the flare" };
 
 const MARKS = { sun: "☀", damage: "✹", void: "⋯", flare: "☀" };
@@ -98,7 +101,7 @@ export function createHud(root, online = false) {
   const board = el(root, "hud board");
   const toast = el(root, "hud toast");
   const screen = el(root, "hud screen");
-  const play = el(root, "hud play", `Click to play<small>WASD move · mouse look · space jump, hold in the air to boost · click fire · right mouse hook · 1 to 6 / wheel weapons · Shift zoom (sniper) · V third person · O orbits · P pad cues · M sound · H hit sound</small>`);
+  const play = el(root, "hud play", `Click to play<small>WASD move · mouse look · space jump, hold in the air to boost · click fire · right mouse hook · 1 to 7 / wheel weapons · Shift zoom (sniper) · V third person · O orbits · P pad cues · M sound · H hit sound</small>`);
   let toastAt = -Infinity, vignetteAt = -Infinity, vignetteStrength = 0, boardOn = false;
   const arcs = []; // { from, at, node }
   const lines = []; // { at, node }
@@ -187,8 +190,7 @@ export function createHud(root, online = false) {
       const { opacity, pulse } = LOOK.flare.tint;
       burn.style.opacity = sun?.burning && p?.alive ? opacity * (0.7 + 0.3 * Math.sin(2 * Math.PI * pulse * now)) : 0;
       if (!p) return;
-      const ammo = world.tuning.WEAPONS[p.weapon].ammo ? ` ${p.ammo[p.weapon] || 0}` : "";
-      bottom.querySelector(".weapon").textContent = NAMES[p.weapon] + ammo;
+      bottom.querySelector(".weapon").textContent = weaponLabel(p.weapon, p.ammo, world.tuning.WEAPONS);
       for (const s of bottom.querySelectorAll(".slots span")) {
         s.classList.toggle("held", p.weapons.includes(s.dataset.w));
         s.classList.toggle("hand", p.weapon === s.dataset.w);

@@ -24,11 +24,12 @@ function onto(w, e, pk) {
 }
 const took = (w, pk) => w.events.some((ev) => ev.type === "pickup" && ev.pickupId === pk.id);
 
-test("layout: every planet and moon has at least two pickups; each weapon but the pistol can be found; the sniper rifle only on the far planet, the railgun only on the hot planet", () => {
+test("layout: every planet and moon has at least two pickups; each weapon that runs out can be found; the sniper rifle only on the far planet, the railgun only on the hot planet", () => {
   for (const b of BODIES.filter((b) => b.kind === "planet" || b.kind === "moon")) {
     assert.ok(PICKUPS.filter((p) => p.body === b.id).length >= 2, b.id);
   }
-  for (const wpn of WEAPON_ORDER.filter((x) => x !== "pistol")) {
+  // The pistol and the blade never run out and everyone carries them.
+  for (const wpn of WEAPON_ORDER.filter((x) => WEAPONS[x].ammo)) {
     assert.ok(PICKUPS.some((p) => p.kind === "weapon" && p.weapon === wpn), wpn);
   }
   for (const p of PICKUPS.filter((p) => p.kind === "weapon" && (p.weapon === "sniper" || p.weapon === "railgun"))) {
@@ -90,7 +91,7 @@ test("an ammo box adds 'box' ammo up to max, for a weapon you don't hold too", (
   onto(w, p, pk);
   stepWorld(w, {}, TICK);
   assert.equal(p.ammo.shotgun, WEAPONS.shotgun.ammo.box);
-  assert.deepEqual(p.weapons, ["pistol"]);
+  assert.deepEqual(p.weapons, ["pistol", "blade"], "the ammo, not the gun");
   const w2 = world(), p2 = w2.entities.player;
   p2.ammo.shotgun = WEAPONS.shotgun.ammo.max - 2;
   onto(w2, p2, pk);

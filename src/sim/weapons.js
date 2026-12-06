@@ -1,9 +1,9 @@
 // The weapons. Every projectile falls with the same shaped gravity as players, and is swept along its
 // tick segment so fast bullets can't pass through thin chords of a planet.
-import { add, sub, scale, dist, norm, len, cross, anyPerpendicular } from "./vec.js";
+import { add, sub, scale, dist, norm, len, dot, cross, anyPerpendicular } from "./vec.js";
 import { gravityAt } from "./gravity.js";
 import { segmentHit, segmentHitsSphere } from "./collide.js";
-import { viewDir, worldVel, unground, segmentHitsPlayer, nearestSphere } from "./entity.js";
+import { viewDir, worldVel, unground, segmentHitsPlayer, nearestSphere, hitSpheres } from "./entity.js";
 import { seenPose, seenRock } from "./lag.js";
 
 const specOf = (world, kind) => world.tuning.WEAPONS[kind];
@@ -21,6 +21,7 @@ export function fire(world, e, lag = 0) {
   }
   const eye = add(e.pos, scale(e.up, world.tuning.PLAYER.eye));
   if (spec.type === "ray") rail(world, e, eye, viewDir(e), spec, `${e.id}.${e.shots}.0`, lag);
+  else if (spec.type === "blade") swing(world, e, eye, viewDir(e), spec, lag);
   else {
     for (let k = 0; k < (spec.pellets || 1); k++) {
       const id = `${e.id}.${e.shots}.${k}`;
@@ -74,22 +75,50 @@ function rail(world, e, eye, dir, spec, id, lag) {
     if (f !== null && (!hit || f < hit.f)) hit = { rock, f };
   }
   const to = hit ? add(eye, scale(sub(end, eye), hit.f)) : end;
-  if (hit?.entity) hurt(world, hit.entity, spec.damage, e.id, eye);
+  if (hit?.entity) hurt(world, hit.entity, spec.damage, e.id, eye, "railgun");
   else if (hit?.rock) detonate(world, hit.rock, e.id, lag);
   world.beams.push({ id, from: eye, to, age: 0, owner: e.id });
   world.events.push({ type: "beam", from: eye, to, owner: e.id });
 }
 
-// `from` is where the hit came from (the shooter's eye or the blast), for the victim's damage cue. The
+// The energy blade: instant, like the railgun. Everyone whose hit spheres come within reach of the eye and
+// inside the arc about the view, with no body between, takes it, each where the swinger saw them (`lag`).
+// Players don't shield one another, and rocks are left alone: one set off at arm's length would kill the
+// swinger. Only the server hurts or shoves.
+function swing(world, e, eye, dir, spec, lag) {
+  const { system, poses } = world;
+  const arc = (spec.arc * Math.PI) / 180;
+  const struck = ([c, r]) => {
+    const to = sub(c, eye), d = len(to);
+    if (d <= r) return true;
+    if (d - r > spec.reach) return false;
+    // The angle to the sphere's near edge, so a big head counts as soon as any of it is in the arc.
+    const off = Math.acos(Math.min(1, Math.max(-1, dot(dir, to) / d))) - Math.asin(r / d);
+    return off <= arc && !segmentHit(system, poses, eye, add(eye, scale(to, (d - r) / d)));
+  };
+  for (const o of Object.values(world.entities)) {
+    if (!o.alive || o === e) continue;
+    const s = seenPose(world, o, lag);
+    if (!hitSpheres(s.pos, s.up).some(struck)) continue;
+    hurt(world, o, spec.damage, e.id, eye, "blade");
+    if (world.cosmetic) continue;
+    const away = sub(nearestSphere(eye, o.pos, o.up).centre, eye);
+    unground(world, o);
+    o.vel = add(o.vel, scale(len(away) > 1e-6 ? norm(away) : dir, spec.push));
+  }
+}
+
+// `from` is where the hit came from (the shooter's eye or the blast), for the victim's damage cue; `weapon`
+// the kind that hit (a blast's is "rocket" or null), so the browser can sound a blade's hit its own way. The
 // browser's cosmetic copy of the world never hurts anyone: only the server decides that.
-function hurt(world, e, damage, byId, from) {
+function hurt(world, e, damage, byId, from, weapon = null) {
   if (world.cosmetic) return;
   e.health -= damage;
   if (byId && byId !== e.id) {
     e.lastHitBy = byId;
     e.lastHitAt = world.t;
   }
-  world.events.push({ type: "hit", id: e.id, damage, by: byId, from: [...from] });
+  world.events.push({ type: "hit", id: e.id, damage, by: byId, from: [...from], weapon });
 }
 
 // Splash damage and knockback, both falling off linearly to zero at the splash radius. The shooter
@@ -114,7 +143,7 @@ export function explode(world, pos, ownerId, lag = 0, id = null, spec = world.tu
     const dv = scale(away, spec.knockback * f);
     e.vel = add(e.vel, dv);
     if (world.cosmetic) world.onSelfPush?.(dv);
-    hurt(world, e, spec.damage * f * (e.id === ownerId ? spec.self : 1), ownerId, pos);
+    hurt(world, e, spec.damage * f * (e.id === ownerId ? spec.self : 1), ownerId, pos, spec === world.tuning.ROCKET ? "rocket" : null);
   }
   if (world.cosmetic) return;
   const reach = spec.splash + world.tuning.ASTEROID.radius;
@@ -165,7 +194,7 @@ export function stepProjectiles(world, dt) {
     if (p.kind === "rocket") explode(world, hit.point, p.owner, p.lag, p.id); // a rock it hit goes off in the blast
     else if (hit.rock) detonate(world, hit.rock, p.owner, p.lag);
     else if (hit.entity) {
-      hurt(world, hit.entity, specOf(world, p.kind).damage, p.owner, p.from || p.pos);
+      hurt(world, hit.entity, specOf(world, p.kind).damage, p.owner, p.from || p.pos, p.kind);
       // A pellet's push goes to whoever it hits, never back to the shooter.
       if (p.push && !world.cosmetic) {
         unground(world, hit.entity);

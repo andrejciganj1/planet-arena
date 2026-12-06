@@ -18,8 +18,9 @@ export function createEntity(id, kind, pos, up) {
     id, kind, pos: [...pos], vel: [0, 0, 0], up: u, forward: anyPerpendicular(u), pitch: 0,
     groundId: null, fuel: BOOST.fuel, health: PLAYER.health,
     alive: true, respawnAt: 0, weapon: "pistol", cooldown: 0, lastHitBy: null, lastHitAt: -Infinity,
-    // Everyone starts, and respawns, with the pistol only. ammo[w] is rounds left; the pistol never runs out.
-    weapons: ["pistol"], ammo: {}, shots: 0,
+    // Everyone starts, and respawns, with the pistol in hand and the blade carried. ammo[w] is rounds left;
+    // neither of those two ever runs out.
+    weapons: ["pistol", "blade"], ammo: {}, shots: 0,
     hook: null, hookShot: null, hookCooldown: 0, hookHeld: false, hookArmed: false,
     boostLock: false, padLockUntil: -Infinity, airTime: 0, groundTime: 0,
   };

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { PLAYER, LOOK } from "../../tuning.js";
 import { placeAlien } from "./alienpose.js";
 import { weaponModels, weaponSet, swapMaterials, muzzleFlash, showFlash, spinGun } from "./weapons.js";
-import { flashShown } from "./gunpose.js";
+import { flashShown, bladePose } from "./gunpose.js";
 import { haloMap, fadingCone } from "./common.js";
 
 export const PLAIN_COLOUR = LOOK.alien.plain;
@@ -260,6 +260,11 @@ export function styleFigure(g, colour, pose, weapon, sun, shot = null, seed = 0,
   }
   for (const [name, gun] of Object.entries(a.guns)) gun.visible = name === weapon;
   const held = a.guns[weapon];
+  if (held && weapon === "blade") {
+    const b = bladePose(shot ? shot.since : Infinity);
+    held.rotation.set(b.pitch, b.yaw, b.roll);
+    held.userData.paint?.(colour);
+  }
   if (held && shot) spinGun(held, shot.since, dt);
   showFlash(a.flash, held, !!held && !!shot && flashShown(shot.since), shot, seed);
 }

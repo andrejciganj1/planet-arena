@@ -326,15 +326,21 @@ export function createRenderer(world, canvas, fixedView = null, selfId = "player
         holder.add(arm.arm);
         viewMats.push(...arm.lit);
       }
+      const myColour = held ? world.players[p.id]?.colour ?? COLOURS[0] : null; // held only once you are in
       if (arm) {
         arm.arm.visible = !!held;
-        if (held) arm.paint(world.players[p.id]?.colour ?? COLOURS[0]);
+        if (held) arm.paint(myColour);
       }
+      if (held && held === weapons.blade) held.userData.paint?.(myColour);
       const mineShot = !free && p.alive ? watch.frame(p, now) : null;
       if (mineShot) {
         const at = viewGun(p.weapon, mineShot.since), push = feel ? feel.gun : [0, 0, 0];
         holder.position.set(at.pos[0] + push[0], at.pos[1] + push[1], at.pos[2] + push[2]);
-        holder.rotation.x = at.pitch;
+        // A gun's kick moves the arm with it; the blade turns in the hand.
+        const turned = p.weapon === "blade" ? weapons.blade : holder;
+        holder.rotation.set(0, 0, 0);
+        weapons.blade.rotation.set(0, 0, 0);
+        turned.rotation.set(at.pitch, at.yaw, at.roll);
         holder.scale.setScalar(at.scale);
         if (held) spinGun(held, mineShot.since, dt);
         let seen = 1;

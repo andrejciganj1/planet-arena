@@ -1,4 +1,4 @@
-# The six weapons, each its own shape with an accent in its pickup's colour. Built from code (no hand
+# The seven weapons, each its own shape with an accent in its pickup's colour (the blade has no pickup). Built from code (no hand
 # modelling), so a rebuild gives the same file.
 #
 #   blender -b -P tools/blender/weapons.py -- --out assets/models/weapons.glb
@@ -22,7 +22,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--out", default="assets/models/weapons.glb")
 args = ap.parse_args(argv)
 
-COLORS = {"pistol": 0x8fa1b8, "shotgun": 0xc98a4b, "rocket": 0x5f8f4e, "minigun": 0x9a9fa8, "sniper": 0x4b7bc9, "railgun": 0x3fe0d0}
+COLORS = {"pistol": 0x8fa1b8, "shotgun": 0xc98a4b, "rocket": 0x5f8f4e, "minigun": 0x9a9fa8, "sniper": 0x4b7bc9, "railgun": 0x3fe0d0, "blade": 0xd9a441}
 
 # ---- parts: each is built in its own bmesh, then kept as (verts, faces, smooth per face, material) ----------
 
@@ -231,6 +231,25 @@ GUNS["railgun"] = dict(
         grip(z=0.04),
     ],
     muzzle=(0, Y, -0.51),
+)
+
+# Energy blade: only the hilt (the page draws the beam in the holder's colour from the muzzle on). An eight-sided
+# grip with ribs and a brass strip, a pommel, a collar with two fins and a flared emitter with a glowing lip.
+GUNS["blade"] = dict(
+    parts=[
+        tube(0.1, 0.085, 0.017, "metal", seg=8),
+        tube(0.103, 0.1, 0.01, "blade_accent", seg=8),
+        tube(0.085, -0.05, 0.0145, "grip", seg=8),
+        *[ring(z, 0.0148, 0.0035, "metal", seg=12, sides=6) for z in (0.06, 0.035, 0.01, -0.015)],
+        box((0, 0.0155, 0.018), (0.006, 0.004, 0.09), "blade_accent", bevel=0.001),
+        tube(-0.05, -0.085, 0.017, "casing", seg=12),
+        box((0.022, 0, -0.07), (0.008, 0.006, 0.03), "metal", bevel=0.002),
+        box((-0.022, 0, -0.07), (0.008, 0.006, 0.03), "metal", bevel=0.002),
+        tube(-0.085, -0.12, 0.016, "metal", r1=0.022, seg=12),
+        ring(-0.118, 0.019, 0.003, "blade_accent", seg=16, sides=6),
+        tube(-0.119, -0.1205, 0.012, "bore", seg=12),
+    ],
+    muzzle=(0, 0, -0.1205),
 )
 
 # ---- into Blender -----------------------------------------------------------------------------------------

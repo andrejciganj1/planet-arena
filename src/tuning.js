@@ -88,8 +88,9 @@ export const PLAYER = {
 
 export const BOOST = { accel: 12, fuel: 1.5, refill: 0.5 };
 
-// Weapons, keyed by name. type: "bullet" (falls with gravity), "rocket" (bullet that explodes) or "ray"
-// (instant and straight). spread: half-angle of the cone in degrees. ammo: { pickup: rounds a weapon pickup
+// Weapons, keyed by name. type: "bullet" (falls with gravity), "rocket" (bullet that explodes), "ray"
+// (instant and straight) or "blade" (instant: hits everyone within `reach` m of the eye and `arc` degrees of
+// the view, measured to their nearest hit sphere, with no body between; `push` m/s shoves them away). spread: half-angle of the cone in degrees. ammo: { pickup: rounds a weapon pickup
 // gives, box: rounds an ammo box gives, max: the most you carry }; null means unlimited (the pistol).
 // Rocket: splash damage and knockback fall off linearly to zero at `splash`, measured to the nearer hit sphere
 // centre; `self` scales damage to the shooter.
@@ -100,9 +101,10 @@ export const WEAPONS = {
   minigun: { type: "bullet", speed: 120, damage: 6, cooldown: 0.08, spread: 0.8, ammo: { pickup: 100, box: 80, max: 300 } },
   sniper: { type: "bullet", speed: 600, damage: 75, cooldown: 1.5, spread: 0, zoom: 4, ammo: { pickup: 5, box: 5, max: 15 } },
   railgun: { type: "ray", damage: 90, cooldown: 1.5, spread: 0, range: 800, showFor: 0.5, ammo: { pickup: 5, box: 5, max: 10 } },
+  blade: { type: "blade", damage: 30, cooldown: 0.5, reach: 2.5, arc: 60, push: 1, spread: 0, ammo: null },
 };
-// Keys 1 to 6, and the wheel's order.
-export const WEAPON_ORDER = ["pistol", "shotgun", "rocket", "minigun", "sniper", "railgun"];
+// Keys 1 to 7, and the wheel's order.
+export const WEAPON_ORDER = ["pistol", "shotgun", "rocket", "minigun", "sniper", "railgun", "blade"];
 export const PISTOL = WEAPONS.pistol;
 export const ROCKET = WEAPONS.rocket;
 
@@ -130,8 +132,9 @@ export const FLARE = { first: 75, every: 90, jitter: 15, warn: 5, burn: 6, fade:
 // playtest: react, s from first seeing someone to the first shot; turn, rad/s the view turns at most; wobble,
 // m the aim drifts about the target, at most wobbleMax rad, wobbleRate, Hz; lead, the share of a target's
 // motion it leads; fireCone, rad off its aim it still fires; sight, m it makes a player out; memory, s it
-// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order; beyond
-// all of them it holds its fire (and never fires a rocket within its splash and rocketMargin m). think: s
+// chases where it last saw someone. bands: m each weapon is chosen within, tried in `prefer` order (the blade
+// first, within its reach: a bot swings when a fight comes to it, and never closes in to); beyond all of them
+// it holds its fire (and never fires a rocket within its splash and rocketMargin m). think: s
 // between choices of who to fight and where to go; roam: s it heads for one spot when nobody is about;
 // strafe: s range between flips of its side to side; keep: m it tries to stay between in a fight (and within
 // the weapon's band); lookahead: s of its own flight it judges ahead for the sun or the void; hookCone: rad
@@ -155,8 +158,8 @@ export const BOT = {
   fill: 4, names: ["Zix", "Orla", "Brek", "Vanta", "Quell", "Moxa"],
   react: 0.7, turn: 3, wobble: 1.2, wobbleMax: 0.12, wobbleRate: 1.5, lead: 0.4, fireCone: 0.06,
   sight: 300, memory: 30,
-  bands: { shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 60] },
-  prefer: ["railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
+  bands: { blade: [0, 2.5], shotgun: [0, 14], rocket: [8, 45], minigun: [0, 50], sniper: [40, 800], railgun: [25, 800], pistol: [0, 60] },
+  prefer: ["blade", "railgun", "rocket", "shotgun", "sniper", "minigun", "pistol"],
   think: 0.1, roam: 6, strafe: [0.6, 1.4], keep: [6, 30], lookahead: 3, hookCone: 0.12, shaded: 2,
   replan: 0.5, cueAge: 0.8, cueEvery: 0.4, cueSteps: 150, predict: 20, step: 0.75, hop: { range: 30, predict: 4 }, wait: 3,
   close: 6, flight: 30, drift: 3, reach: 1.5, detour: 25, low: 40, padClear: 1.5, patience: 12, giveUp: 30, kick: 1, landAway: 8, rocketMargin: 2, arrive: 2,
@@ -186,7 +189,7 @@ export const ROCK_LOOK = { trail: 60, trailSize: 1.6, glow: 1.3, glowOpacity: 0.
 // nearly the same distance don't swap every frame.
 export const SOUND = {
   range: 120, near: 6, own: 1, others: 0.7, gap: 0.5, stride: 1.6, stepSpeed: 2, maxVoices: 24, repeat: 0.05,
-  announcerOthers: 0.4, hold: 0.15, voice: 1.5, master: 0.8, maxLoops: 8, loopKeep: 5,
+  announcerOthers: 0.4, hold: 0.15, voice: 1.5, master: 0.8, maxLoops: 8, loopKeep: 5, humOwn: 0.5,
 };
 
 export const FEEDBACK = { vignetteFade: 0.4, vignetteMax: 0.7, full: 50, arcFade: 1, feedFor: 5, flash: 0.15, feedMax: 6 };
@@ -245,7 +248,11 @@ export const FEEDBACK = { vignetteFade: 0.4, vignetteMax: 0.7, full: 50, arcFade
 // and further out than life, so a long gun neither reaches past the near plane nor swells up close; it points
 // straight ahead, so its barrel runs to the crosshair); kick: the recoil after each of your shots, back (m) and up (rad) at its start,
 // gone after `time` s, scaled per weapon by `by`; flash: s a muzzle flash shows, its size per weapon (m, in the
-// model's own size) and its colour; spin: the minigun's barrels, rad per s while firing and for `for` s after.
+// model's own size; a weapon with none has no flash) and its colour; spin: the minigun's barrels, rad per s
+// while firing and for `for` s after. blade: the energy blade's beam, length and core radius (m, at the gun's
+// size), glow (its haze's radius as a multiple of the core's, and opacity) and white (how much whiter than the
+// holder's colour the core is); rest, how it is held, and swing, a swing's sweep from `from` to `to` over
+// `time` s (pitch, yaw, roll in rad about the grip: up, left, a twist).
 // thrust (look/gunpose.js): your own boost in first person, easing in and out over `ease` s: fov, degrees the
 // view widens (small: a big change in view width makes some people queasy); dip, m the gun in view drops;
 // shake, m it shakes at `shakeRate` rad/s; glow, how strong the light of your flames is from below the screen.
@@ -269,7 +276,7 @@ export const FEEDBACK = { vignetteFade: 0.4, vignetteMax: 0.7, full: 50, arcFade
 export const LOOK = {
   budget: 4_000_000,
   weapons: {
-    colors: { pistol: 0x8fa1b8, shotgun: 0xc98a4b, rocket: 0x5f8f4e, minigun: 0x9a9fa8, sniper: 0x4b7bc9, railgun: 0x3fe0d0 },
+    colors: { pistol: 0x8fa1b8, shotgun: 0xc98a4b, rocket: 0x5f8f4e, minigun: 0x9a9fa8, sniper: 0x4b7bc9, railgun: 0x3fe0d0, blade: 0xd9a441 },
     glow: 0.35, sun: 0.45,
     view: [0.2, -0.22, -0.46], scale: 0.95,
     kick: { time: 0.16, back: 0.035, up: 0.1, by: { pistol: 1, shotgun: 1.6, rocket: 1.4, minigun: 0.35, sniper: 1.8, railgun: 1.5 } },
@@ -279,6 +286,11 @@ export const LOOK = {
       color: { pistol: 0xffd27a, shotgun: 0xffb45a, rocket: 0xff9a40, minigun: 0xffe08a, sniper: 0xfff0b0, railgun: 0x7ff6ff },
     },
     spin: { speed: 30, for: 0.3 },
+    blade: {
+      length: 0.75, radius: 0.011, glow: [2.6, 0.22], white: 0.65,
+      rest: [0.9, 0.3, -0.3],
+      swing: { time: 0.22, from: [1.35, -0.15, -0.7], to: [-0.55, 0.75, 0.45] },
+    },
   },
   alien: {
     suit: 0xe8ebf0, plain: 0x8a8e94, trim: 0.9, rim: 0.8, sun: 0.45, hold: 1.6,

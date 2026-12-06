@@ -168,3 +168,17 @@ test("a head shot where the shooter saw the head hits with lag, misses without",
   assert.ok(fire(w, a, 0));
   assert.equal(hits(w, "b").length, 0, "b has moved 1 m since, more than the head's reach sideways");
 });
+
+test("a swing where the swinger saw a moving target hits with the swinger's lag, and misses without it", () => {
+  // a stands 2.4 m behind where it saw b, 0.1 s ago, looking along b's motion; b has moved 1 m on since.
+  for (const [lag, n] of [[0.1, 1], [0, 0]]) {
+    const { w, a, b } = setup();
+    const seen = seenCentre(w, b, 0.1);
+    a.pos = sub(sub(seen, [0, 0, 2.4]), scale(a.up, PLAYER.eye));
+    aimAt(a, seen);
+    a.weapon = "blade";
+    w.events.length = 0;
+    assert.ok(fire(w, a, lag));
+    assert.equal(hits(w, "b").length, n, `lag ${lag}`);
+  }
+});

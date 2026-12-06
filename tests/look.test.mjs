@@ -986,3 +986,24 @@ test("the outer ring is a wide band of big rocks at 680 to 740 m, beyond the voi
   assert.ok(Math.abs(first.pos[1] - (0.57 - 0.5) * BELT.thick) < 1e-9);
   assert.ok(Math.abs(first.scale[0] - (BELT.size[0] + 0.44 * (BELT.size[1] - BELT.size[0]))) < 1e-9);
 });
+
+test("the blade rests until a swing, sweeps from `from` to `to`, then rests again", async () => {
+  const { bladePose } = await import("../src/client/look/gunpose.js");
+  const { rest, swing } = LOOK.weapons.blade, triple = (p) => [p.pitch, p.yaw, p.roll];
+  assert.deepEqual(triple(bladePose(Infinity)), rest, "before any swing");
+  assert.deepEqual(triple(bladePose(swing.time)), rest, "once it is over");
+  assert.deepEqual(triple(bladePose(0)), swing.from);
+  const mid = triple(bladePose(swing.time / 2));
+  mid.forEach((a, i) => assert.ok((a - swing.from[i]) * (a - swing.to[i]) < 0, `angle ${i} between from and to`));
+});
+
+test("viewGun gives the blade its swing and a gun its kick, with no yaw or roll", async () => {
+  const { bladePose, viewGun } = await import("../src/client/look/gunpose.js");
+  const b = viewGun("blade", 0), want = bladePose(0);
+  assert.deepEqual([b.pitch, b.yaw, b.roll], [want.pitch, want.yaw, want.roll]);
+  assert.deepEqual(viewGun("blade", 0).pos, viewGun("blade", Infinity).pos, "a swing doesn't kick it back");
+  const g = viewGun("pistol", 0);
+  assert.ok(g.pitch > 0, "the kick");
+  assert.equal(g.yaw, 0);
+  assert.equal(g.roll, 0);
+});

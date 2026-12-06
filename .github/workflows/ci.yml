@@ -1,0 +1,47 @@
+# Tests every push and pull request; a push to main that passes is published to GitHub Pages, so a failing
+# test never goes live. The browser checks (tools/*_check.cjs) stay local: these machines have no GPU, so
+# WebGL timing there means nothing. The game server on Fly is deployed by hand (README, Deploy).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Plain Node: the tests need no packages (the quoted glob is expanded by Node, as in CLAUDE.md).
+      - run: node --test 'tests/*.test.mjs'
+
+  pages:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    # One publish at a time; a newer push waits rather than cancelling one half done.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      # Only what the page loads (three.js comes from its CDN): no tests, tools, docs or server.
+      - run: |
+          mkdir _site
+          cp -R index.html sounds.html LICENSE src assets _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

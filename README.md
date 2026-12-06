@@ -68,7 +68,9 @@ Nothing here is automatic; each step is the owner's.
    change `SERVER` in `src/client/config.js`), then `fly deploy --ha=false`. Without `--ha=false` the first deploy makes two machines, and the match lives in one
    machine's memory, so friends would land in separate games; if two exist, run `fly scale count 1`. The machine stops when idle and starts on
    the first connection, so the first join after a quiet spell takes a few seconds.
-3. Push `main` to GitHub and turn on Pages (branch `main`, root). `.nojekyll` keeps Pages from rebuilding the files.
+3. Turn on Pages with its source set to GitHub Actions, then push `main`. `.github/workflows/ci.yml` runs the tests
+   on every push and publishes `main` to Pages only when they pass (only the page's files: `index.html`, `src/`,
+   `assets/`). The browser checks stay local; run them before a release.
 
 Whenever rules, tuning or messages change, bump `PROTOCOL` in `src/net/protocol.js` (now 3) before deploying, so a page
 still cached from the old version says "reload the page" instead of playing by different rules. A rules change

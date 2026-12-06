@@ -7,12 +7,12 @@ import { add, scale, len } from "../sim/vec.js";
 import { pickupPos } from "../sim/pickups.js";
 import { flareAt, burnRate } from "../sim/flares.js";
 
-// Every sound there is; the firing sounds share their weapon's name. Loops: rocketFlight, rockIncoming,
-// hookPull, boost, sizzle.
+// Every sound there is; the firing sounds share their weapon's name (the blade's is its swing). Loops:
+// rocketFlight, rockIncoming, hookPull, boost, sizzle, bladeHum.
 export const SOUNDS = [
   "pistol", "shotgun", "rocket", "minigun", "sniper", "railgun", "rocketFlight", "explode", "rockIncoming", "rockBurn",
   "ding", "hurt", "death", "announcer", "boink", "pickup", "pickupBack", "step", "hookFire", "hookPull", "boost",
-  "switch", "empty", "scream", "flareAlarm", "flareRoar", "sizzle", "hookCatch",
+  "switch", "empty", "scream", "flareAlarm", "flareRoar", "sizzle", "hookCatch", "blade", "bladeHit", "bladeHum",
 ];
 
 // While a status screen covers the game (online: connecting, unreachable, full, version, no player yet) the
@@ -42,6 +42,11 @@ export function createDirector({ selfId, online }) {
           // Your own blast hurts you but is no hit to confirm.
           if (ev.id === selfId) once.push({ name: "hurt", pos: null, own: true, src: selfId });
           else if (ev.by === selfId && settings.get("hits")) once.push({ name: "ding", pos: null, own: true, src: selfId });
+          // A blade's hit crackles where it lands, at the head of whoever it hit (where their sounds come from).
+          if (ev.weapon === "blade" && world.entities[ev.id]) {
+            const v = world.entities[ev.id];
+            once.push({ name: "bladeHit", ...placed(ev.id, add(v.pos, scale(v.up, world.tuning.PLAYER.eye))) });
+          }
           break;
         case "death":
           // Lost in space: only an alien's "Nooo!" as it drifts away (the cartoon fall under it would clash).
@@ -114,6 +119,8 @@ export function createDirector({ selfId, online }) {
     // Loops say what is going on now, so they hold even on a quiet frame.
     if (e.alive && e.hook) loops.set(`hook:${e.id}`, { name: "hookPull", ...eye });
     if (e.alive && !e.groundId && world.t < now.boostUntil) loops.set(`boost:${e.id}`, { name: "boost", ...feet });
+    // A drawn blade hums: yours quieter, so it doesn't drone in your head.
+    if (e.alive && e.weapon === "blade") loops.set(`blade:${e.id}`, { name: "bladeHum", ...eye, ...(mine ? { gain: SOUND.humOwn } : {}) });
     return now;
   }
 

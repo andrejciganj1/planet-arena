@@ -35,13 +35,24 @@ export function createGunWatch() {
 // The share of the kick left `since` s after a shot: all of it at once, easing back to none.
 const kickLeft = (since, cfg) => (since >= 0 && since < cfg.kick.time ? (1 - since / cfg.kick.time) ** 2 : 0);
 
-// The gun in view in the camera's frame: pos (m), its pitch up (rad, the kick) and scale. It
-// depends on nothing but the weapon and its last shot, so the online correction shift, which moves the
-// camera, never moves the gun on screen.
+// How the blade turns about its grip `since` s after a swing: held at rest, or on its way from the swing's
+// start to its end, fast at first and slowing, as a cut does.
+export function bladePose(since, cfg = LOOK.weapons.blade) {
+  const { rest, swing } = cfg;
+  if (!(since >= 0 && since < swing.time)) return { pitch: rest[0], yaw: rest[1], roll: rest[2] };
+  const k = 1 - (1 - since / swing.time) ** 2;
+  const at = (i) => swing.from[i] + (swing.to[i] - swing.from[i]) * k;
+  return { pitch: at(0), yaw: at(1), roll: at(2) };
+}
+
+// The gun in view in the camera's frame: pos (m), its pitch up, yaw and roll (rad: a gun's kick, the blade's
+// swing) and scale. It depends on nothing but the weapon and its last shot, so the online correction shift,
+// which moves the camera, never moves the gun on screen.
 export function viewGun(weapon, since, cfg = LOOK.weapons) {
-  const k = kickLeft(since, cfg) * (cfg.kick.by[weapon] ?? 1);
   const [x, y, z] = cfg.view;
-  return { pos: [x, y, z + cfg.kick.back * k], pitch: cfg.kick.up * k, scale: cfg.scale };
+  if (weapon === "blade") return { pos: [x, y, z], ...bladePose(since, cfg.blade), scale: cfg.scale };
+  const k = kickLeft(since, cfg) * (cfg.kick.by[weapon] ?? 1);
+  return { pos: [x, y, z + cfg.kick.back * k], pitch: cfg.kick.up * k, yaw: 0, roll: 0, scale: cfg.scale };
 }
 
 // Whether a muzzle flash shows `since` s after a shot.

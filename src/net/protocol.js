@@ -5,8 +5,8 @@
 import { WEAPON_ORDER, NET } from "../tuning.js";
 import { NO_INPUT } from "../sim/entity.js";
 
-// Bumped whenever the rules change, so an older page is told to reload (8: bots).
-export const PROTOCOL = 8;
+// Bumped whenever the rules change, so an older page is told to reload (8: bots; 9: the energy blade).
+export const PROTOCOL = 9;
 
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));

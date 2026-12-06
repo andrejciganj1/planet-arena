@@ -4,9 +4,9 @@ import * as tuning from "../src/tuning.js";
 import { createWorld, stepWorld, addPlayer, removePlayer, addBot } from "../src/sim/world.js";
 import { explode } from "../src/sim/weapons.js";
 import { hitCentre, createEntity, standOn } from "../src/sim/entity.js";
-import { add, scale, norm, anyPerpendicular } from "../src/sim/vec.js";
+import { add, scale, norm, anyPerpendicular, dot, cross, projectOnPlane } from "../src/sim/vec.js";
 import { snapshot } from "../src/net/protocol.js";
-import { thinkBot } from "../src/sim/bot/brain.js";
+import { thinkBot, createBrain } from "../src/sim/bot/brain.js";
 import { canSee } from "../src/sim/bot/senses.js";
 import { flareAt } from "../src/sim/flares.js";
 import { posesAt } from "../src/sim/system.js";
@@ -241,4 +241,23 @@ test("a bot walks past a pickup it can't use", () => {
     return false;
   });
   assert.equal(e.health, tuning.PLAYER.health);
+});
+
+test("a bot with the blade in hand doesn't step towards someone 2 m off", () => {
+  const w = arena(), R = w.system.byId.mid.radius;
+  const bot = put(w, addBot(w), "mid", [0, 1, 0]);
+  const foe = put(w, addPlayer(w, "p", { name: "P", colour: COLOURS[1] }), "mid", [2 / R, 1, 0]);
+  bot.weapon = "blade";
+  const brain = createBrain(bot.id);
+  let moved = 0;
+  for (let i = 0; i < 30; i++) {
+    const { move } = thinkBot(w, bot, brain, TICK);
+    const fwd = norm(projectOnPlane(bot.forward, bot.up)), rt = norm(cross(fwd, bot.up));
+    const way = add(scale(rt, move[0]), scale(fwd, move[1]));
+    assert.ok(dot(way, norm(projectOnPlane(sub(foe.pos, bot.pos), bot.up))) <= 1e-9, `stepped closer at tick ${i}`);
+    moved += Math.hypot(...move);
+    w.t += TICK;
+  }
+  assert.equal(brain.target, foe.id, "it is fighting them");
+  assert.ok(moved > 0, "it moves, side to side or away");
 });

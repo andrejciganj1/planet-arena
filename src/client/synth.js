@@ -4,7 +4,7 @@
 // Nothing touches Web Audio until a recipe is called, so node tests can load this.
 
 // The loops: they sound until stopped, the rest are one-shots of at most 1.5 s (the scream 2.5 s).
-export const LOOPS = new Set(["rocketFlight", "rockIncoming", "hookPull", "boost", "sizzle"]);
+export const LOOPS = new Set(["rocketFlight", "rockIncoming", "hookPull", "boost", "sizzle", "bladeHum"]);
 
 const SILENT = 0.0003; // -70 dB: where an envelope ends, well below what anyone hears in a game
 const noiseBuffers = new WeakMap();
@@ -341,6 +341,32 @@ export const RECIPES = {
     [hiss, { at: 0.11, filter: ["bandpass", 5000, 1], peak: 0.25, d: 0.4 }],
     [tone, { at: 0.11, f: 80, f1: 40, peak: 0.4, d: 0.2 }],
   ]),
+  // The energy blade's swing: a breath of noise whose band sweeps up as it cuts the air, over a low buzz that
+  // rises with it.
+  blade: (ctx, out) => shot(ctx, out, [
+    [hiss, { filter: ["bandpass", rand(450, 550), 2.5, 2800], peak: 1, a: 0.05, d: 0.2 }],
+    [tone, { wave: "sawtooth", f: 105, f1: 210, filter: ["lowpass", 900], peak: 0.32, a: 0.04, d: 0.2 }],
+  ]),
+  // A blade hit: three snaps of bright noise over a buzzing tone that falls away, like a spark jumping.
+  bladeHit: (ctx, out) => shot(ctx, out, [
+    ...[0, 0.03, 0.075].map((at) => [hiss, { at, filter: ["highpass", rand(2800, 3600)], peak: 0.4, d: 0.03 }]),
+    [tone, { wave: "square", f: 900, f1: 180, filter: ["lowpass", 2500], peak: 0.2, a: 0.003, d: 0.22 }],
+  ]),
+  // A drawn blade: a steady low buzz, two close tones beating slowly so it shimmers, with a little air.
+  bladeHum: (ctx, out) => looped(ctx, out, (g, t) => {
+    const a = ctx.createOscillator(), b = ctx.createOscillator(), shimmer = ctx.createOscillator();
+    a.type = b.type = "sawtooth";
+    a.frequency.value = 92;
+    b.frequency.value = 92.6;
+    shimmer.frequency.value = 184;
+    return [
+      bed(ctx, g, t, a, ["lowpass", 420], 0.05),
+      bed(ctx, g, t, b, ["lowpass", 420], 0.05),
+      bed(ctx, g, t, shimmer, null, 0.02),
+      wobble(ctx, shimmer.frequency, t, 0.5, 3),
+      bed(ctx, g, t, noise(ctx), ["bandpass", 1800, 1.5], 0.01),
+    ];
+  }),
   // A rocket in flight: a breathy hiss with a flutter over a low rumble.
   rocketFlight: (ctx, out) => looped(ctx, out, (g, t) => {
     const flutter = ctx.createGain();

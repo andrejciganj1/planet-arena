@@ -42,7 +42,7 @@ test("the list of sounds is the one Task 3 makes recipes for", () => {
   assert.deepEqual([...SOUNDS].sort(), [
     "pistol", "shotgun", "rocket", "minigun", "sniper", "railgun", "rocketFlight", "explode", "rockIncoming", "rockBurn",
     "ding", "hurt", "death", "announcer", "boink", "pickup", "pickupBack", "step", "hookFire", "hookPull", "boost",
-    "switch", "empty", "scream", "flareAlarm", "flareRoar", "sizzle", "hookCatch",
+    "switch", "empty", "scream", "flareAlarm", "flareRoar", "sizzle", "hookCatch", "blade", "bladeHit", "bladeHum",
   ].sort());
   for (const w of tuning.WEAPON_ORDER) assert.ok(SOUNDS.includes(w), `${w} fires a sound of its own name`);
 });
@@ -475,4 +475,36 @@ test("a clock that jumps back over a warning doesn't sound it again", () => {
   const first = across(d, w, f.warnAt - 0.5, f.warnAt + 0.5);
   const again = across(d, w, f.warnAt - 2, f.warnAt + 1);
   assert.equal((first.flareAlarm || 0) + (again.flareAlarm || 0), 1);
+});
+
+test("a swing whooshes once, and a blade hit crackles where the victim is", () => {
+  const w = scene(["me", "you"]), me = w.entities.me, you = w.entities.you, d = createDirector({ selfId: "me", online: false });
+  me.weapon = "blade";
+  play(d, w);
+  me.shots++;
+  assert.deepEqual(names(play(d, w)), ["blade"]);
+  const out = play(d, w, [{ type: "hit", id: "you", by: "me", damage: 30, from: eye(me), weapon: "blade" }]);
+  assert.deepEqual(names(out).sort(), ["bladeHit", "ding"]);
+  near(out.once.find((s) => s.name === "bladeHit").pos, eye(you));
+  const gun = play(d, w, [{ type: "hit", id: "you", by: "me", damage: 10, from: eye(me), weapon: "pistol" }]);
+  assert.deepEqual(names(gun), ["ding"], "a gun's hit doesn't crackle");
+  const mine = play(d, w, [{ type: "hit", id: "me", by: "you", damage: 30, from: eye(you), weapon: "blade" }]);
+  assert.deepEqual(names(mine).sort(), ["bladeHit", "hurt"]);
+  assert.equal(mine.once.find((s) => s.name === "bladeHit").pos, null, "on you: in your head");
+});
+
+test("a drawn blade hums: yours in your head and quieter, another's where they stand; not when dead or put away", () => {
+  const w = scene(["me", "you"]), me = w.entities.me, you = w.entities.you, d = createDirector({ selfId: "me", online: false });
+  assert.equal(play(d, w).loops.size, 0, "pistols drawn: no hum");
+  me.weapon = you.weapon = "blade";
+  const { loops } = play(d, w);
+  assert.equal(loops.get("blade:me").name, "bladeHum");
+  assert.equal(loops.get("blade:me").pos, null);
+  assert.equal(loops.get("blade:me").gain, SOUND.humOwn);
+  assert.ok(SOUND.humOwn < 1);
+  near(loops.get("blade:you").pos, eye(you));
+  assert.equal(loops.get("blade:you").gain, undefined);
+  you.alive = false;
+  me.weapon = "pistol";
+  assert.equal(play(d, w).loops.size, 0);
 });

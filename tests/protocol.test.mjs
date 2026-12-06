@@ -10,14 +10,15 @@ import { PROTOCOL, cleanInput, cleanName, entityState, applyEntity, snapshot } f
 const { TICK, COLOURS, NET } = tuning;
 const online = () => ({ ...createWorld(tuning, { solo: false }), pads: [] });
 
-test("PROTOCOL is 8", () => {
-  // Bots, marked in the snapshot's players: an older page must be told to reload.
-  assert.equal(PROTOCOL, 8);
+test("PROTOCOL is 9", () => {
+  // The energy blade, a new weapon in every player's list: an older page must be told to reload.
+  assert.equal(PROTOCOL, 9);
 });
 
 test("cleanInput keeps good input and repairs or rejects the rest", () => {
   const good = { ...NO_INPUT, move: [0.5, -1], jump: true, fire: true, weapon: "rocket", yawDelta: 0.1, pitchDelta: -0.2, tick: 5, view: 3 };
   assert.deepEqual(cleanInput(good), good);
+  assert.equal(cleanInput({ ...good, weapon: "blade" }).weapon, "blade");
   const bad = cleanInput({ tick: 5, move: [NaN, 9], yawDelta: Infinity, pitchDelta: "1", fire: "yes", weapon: "bfg" });
   assert.deepEqual(bad.move, [0, 1]);
   assert.equal(bad.yawDelta, 0);

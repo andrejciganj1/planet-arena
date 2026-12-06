@@ -6,7 +6,7 @@ import { NO_INPUT } from "../sim/entity.js";
 export function createInput() {
   const keys = new Set();
   let firing = false, hooking = false, yaw = 0, pitch = 0, jumped = false, weapon = null, selected = "pistol";
-  let held = ["pistol"], lookScale = 1;
+  let held = ["pistol", "blade"], lookScale = 1;
   const axis = (plus, minus) => (keys.has(plus) ? 1 : 0) - (keys.has(minus) ? 1 : 0);
   const pick = (w) => ((selected = w), (weapon = w));
   return {
@@ -14,7 +14,7 @@ export function createInput() {
       if (down && code === "Space" && !keys.has("Space")) jumped = true; // a tap between ticks still jumps
       if (down) keys.add(code);
       else keys.delete(code);
-      const k = /^Digit([1-6])$/.exec(code);
+      const k = /^Digit([1-7])$/.exec(code);
       if (down && k) pick(WEAPON_ORDER[k[1] - 1]); // the sim ignores weapons you don't hold
     },
     onMouseMove(dx, dy) {

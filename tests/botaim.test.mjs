@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as tuning from "../src/tuning.js";
 import { createWorld, stepWorld } from "../src/sim/world.js";
 import { createEntity, standOn, NO_INPUT } from "../src/sim/entity.js";
-import { add, sub, scale, norm, projectOnPlane } from "../src/sim/vec.js";
+import { add, sub, scale, norm, projectOnPlane, dist } from "../src/sim/vec.js";
 import { canSee, look } from "../src/sim/bot/senses.js";
 import { pickWeapon, shootAt } from "../src/sim/bot/aim.js";
 import { createBrain } from "../src/sim/bot/brain.js";
@@ -109,4 +109,45 @@ test("it doesn't shoot at someone out of its weapons' reach", () => {
     Object.assign(bot, { pitch: Math.min(1.55, bot.pitch + aim.pitchDelta) }); // as if it turned to look
     w.t += TICK;
   }
+});
+
+test("inside the blade's reach a bot picks it over everything, beyond it never", () => {
+  const e = createEntity("e", "player", [0, 0, 0], [0, 1, 0]);
+  arm(e);
+  assert.equal(pickWeapon(e, 2), "blade");
+  assert.equal(pickWeapon(e, 3), "shotgun");
+  assert.equal(BOT.bands.blade[1], tuning.WEAPONS.blade.reach, "its band ends at its reach");
+  arm(e, ["pistol", "blade"]);
+  assert.equal(pickWeapon(e, 4), "pistol");
+  assert.equal(pickWeapon(e, 1), "blade");
+});
+
+test("a bot swings at someone 2 m off within the arc, after its reaction time", () => {
+  const R = tuning.BODIES.find((b) => b.id === "heavy").radius;
+  const { w, bot, foe } = duel("heavy", [0, 1, 0], [2 / R, 1, 0]);
+  const brain = createBrain("bot");
+  arm(bot, ["pistol", "blade"]);
+  bot.weapon = "pistol";
+  foe.health = 1e9;
+  // Held where it stands on the moving planet.
+  const rel = sub(foe.pos, w.poses.heavy.pos), hold = { up: [...foe.up], groundId: foe.groundId };
+  let asked = false, first = null;
+  for (let i = 0; i < 1.5 / TICK; i++) {
+    look(w, bot, brain);
+    const aim = shootAt(w, bot, foe, brain, TICK);
+    if (aim.weapon === "blade") asked = true;
+    w.events = [];
+    const shots = bot.shots;
+    stepWorld(w, { bot: { ...NO_INPUT, ...aim } }, TICK);
+    if (bot.shots > shots) {
+      assert.equal(bot.weapon, "blade");
+      // It swings once the foe is in the arc, so every swing lands.
+      assert.ok(w.events.some((ev) => ev.type === "hit" && ev.by === "bot" && ev.weapon === "blade"), `swing at ${i} missed`);
+      first ??= i * TICK;
+    }
+    Object.assign(foe, { ...hold, pos: add(w.poses.heavy.pos, rel), vel: [0, 0, 0] }); // shoves undone
+  }
+  assert.ok(asked, "asked for the blade while holding the pistol");
+  assert.ok(first !== null, "swung within 1.5 s");
+  assert.ok(first >= BOT.react - 1e-9, `swung after ${first.toFixed(2)} s`);
 });
